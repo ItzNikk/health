@@ -107,7 +107,7 @@ struct CanvasBackdrop: View {
 
 struct ColorfulCardModifier: ViewModifier {
     var palette: CardPalette = .neutral
-    var cornerRadius: CGFloat = 24
+    var cornerRadius: CGFloat = 20
     var padding: CGFloat = 16
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -122,9 +122,8 @@ struct ColorfulCardModifier: ViewModifier {
             .shadow(color: Color.black.opacity(0.06), radius: 12, x: 0, y: 5)
             .scrollTransition(.animated(.smooth(duration: 0.28))) { view, phase in
                 view
-                    .opacity(phase.isIdentity || still ? 1 : 0.72)
-                    .scaleEffect(phase.isIdentity || still ? 1 : 0.96)
-                    .offset(y: phase.isIdentity || still ? 0 : 14)
+                    .opacity(phase.isIdentity || still ? 1 : 0.85)
+                    .scaleEffect(phase.isIdentity || still ? 1 : 0.98)
             }
     }
 }
@@ -153,7 +152,7 @@ struct StaggeredAppearModifier: ViewModifier {
 
 extension View {
     /// Opaque colorful content card. Keeps Liquid Glass strictly for navigation bars and floating controls.
-    func colorfulCard(_ palette: CardPalette = .neutral, cornerRadius: CGFloat = 24, padding: CGFloat = 16) -> some View {
+    func colorfulCard(_ palette: CardPalette = .neutral, cornerRadius: CGFloat = 20, padding: CGFloat = 16) -> some View {
         modifier(ColorfulCardModifier(palette: palette, cornerRadius: cornerRadius, padding: padding))
     }
 

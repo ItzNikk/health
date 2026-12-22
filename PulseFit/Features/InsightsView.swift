@@ -403,7 +403,9 @@ struct InsightsView: View {
                         if index > 0 {
                             Divider().padding(.vertical, 8)
                         }
-                        HStack(spacing: 10) {
+                        NavigationLink {
+                            ExerciseDetailView(name: name)
+                        } label: { HStack(spacing: 10) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(name)
                                     .font(.rowTitle)
@@ -423,7 +425,8 @@ struct InsightsView: View {
                                     color: .nutritionAccent
                                 )
                             }
-                        }
+                        } }
+                        .buttonStyle(PressableStyle())
                     }
                 }
             }

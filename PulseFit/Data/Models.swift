@@ -386,9 +386,20 @@ struct SetLog: Codable, Hashable, Identifiable {
     var done = false
     var type: SetType = .working
     var rpe: Double? = nil
+    var seconds: Int? = nil
+    var meters: Double? = nil
+
+    /// Same targets, not yet performed.
+    func fresh() -> SetLog {
+        var copy = self
+        copy.id = UUID(); copy.done = false; copy.rpe = nil
+        return copy
+    }
 
     init(id: UUID = UUID(), reps: Int = 10, kg: Double = 0.0, done: Bool = false,
-         type: SetType = .working, rpe: Double? = nil) {
+         type: SetType = .working, rpe: Double? = nil, seconds: Int? = nil, meters: Double? = nil) {
+        self.seconds = seconds
+        self.meters = meters
         self.id = id
         self.reps = reps
         self.kg = kg
@@ -398,7 +409,7 @@ struct SetLog: Codable, Hashable, Identifiable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, reps, kg, done, type, rpe
+        case id, reps, kg, done, type, rpe, seconds, meters
     }
 
     init(from decoder: Decoder) throws {
@@ -409,6 +420,8 @@ struct SetLog: Codable, Hashable, Identifiable {
         done = try c.decodeIfPresent(Bool.self, forKey: .done) ?? false
         type = try c.decodeIfPresent(SetType.self, forKey: .type) ?? .working
         rpe = try c.decodeIfPresent(Double.self, forKey: .rpe)
+        seconds = try c.decodeIfPresent(Int.self, forKey: .seconds)
+        meters = try c.decodeIfPresent(Double.self, forKey: .meters)
     }
 }
 

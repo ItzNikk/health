@@ -41,12 +41,12 @@ enum SimulatorSeed {
             minutes: 48,
             calories: 310,
             exercises: [
-                ExerciseLog(name: "Bench press", muscle: "Chest", sets: [
+                ExerciseLog(name: "Bench Press (Barbell)", muscle: "Chest", sets: [
                     SetLog(reps: 8, kg: 60, done: true),
                     SetLog(reps: 8, kg: 65, done: true),
                     SetLog(reps: 6, kg: 67.5, done: true)
                 ]),
-                ExerciseLog(name: "Overhead press", muscle: "Shoulders", sets: [
+                ExerciseLog(name: "Overhead Press (Barbell)", muscle: "Shoulders", sets: [
                     SetLog(reps: 10, kg: 35, done: true),
                     SetLog(reps: 8, kg: 40, done: true)
                 ])
@@ -60,7 +60,7 @@ enum SimulatorSeed {
             minutes: 55,
             calories: 380,
             exercises: [
-                ExerciseLog(name: "Back squat", muscle: "Legs", sets: [
+                ExerciseLog(name: "Squat (Barbell)", muscle: "Legs", sets: [
                     SetLog(reps: 8, kg: 80, done: true),
                     SetLog(reps: 6, kg: 90, done: true)
                 ])
@@ -82,7 +82,7 @@ enum SimulatorSeed {
         context.insert(day)
 
         context.insert(Goal(title: "3 workouts a week", kind: "frequency", target: 3))
-        context.insert(Goal(title: "Bench press 80 kg", kind: "strength", target: 80, exercise: "Bench press"))
+        context.insert(Goal(title: "Bench press 80 kg", kind: "strength", target: 80, exercise: "Bench Press (Barbell)"))
         context.insert(Goal(title: "8000 steps a day", kind: "steps", target: 8000))
 
         try? context.save()

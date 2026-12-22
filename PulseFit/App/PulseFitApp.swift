@@ -61,6 +61,7 @@ struct RootView: View {
             #if DEBUG
             SimulatorSeed.seedIfRequested(context: context)
             #endif
+            ExerciseRename.run(context)
             if faceLock { await unlock() }
         }
         .onChange(of: phase) { _, newPhase in

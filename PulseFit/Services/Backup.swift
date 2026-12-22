@@ -22,6 +22,7 @@ struct BackupFile: Codable {
     var reports: [ReportDTO] = []
     var health: [HealthDTO] = []
     var customExercises: [CustomExerciseDTO] = []
+    var exerciseTypes: [String: String]?
 
     struct ProfileDTO: Codable {
         var name, sex, activity, focus, equipment, dashboard: String
@@ -113,7 +114,39 @@ enum Backup {
         f.customExercises = c.all(CustomExercise.self).map {
             .init(id: $0.id, name: $0.name, muscle: $0.muscle, equipment: $0.equipment, notes: $0.notes, isBodyweight: $0.isBodyweight, created: $0.created)
         }
+        f.exerciseTypes = ExerciseType.custom
         return f
+    }
+
+    static func routinesOnly(_ c: ModelContext) -> BackupFile {
+        let full = make(c)
+        var f = BackupFile()
+        f.routines = full.routines; f.customExercises = full.customExercises; f.exerciseTypes = full.exerciseTypes
+        return f
+    }
+
+    /// Hevy's CSV column layout, readable by this app and by tools that accept Hevy exports.
+    static func hevyCSV(_ c: ModelContext) -> String {
+        var rows = [["title", "start_time", "end_time", "description", "exercise_title", "superset_id", "exercise_notes",
+                     "set_index", "set_type", "weight_kg", "reps", "distance_km", "duration_seconds", "rpe"]]
+        for w in c.all(Workout.self).sorted(by: { $0.date > $1.date }) {
+            let start = w.date.formatted(.iso8601), end = w.date.addingTimeInterval(w.minutes * 60).formatted(.iso8601)
+            for e in w.exercises {
+                for (index, set) in e.sets.filter(\.done).enumerated() {
+                    let type = switch set.type {
+                    case .warmup: "warmup"
+                    case .working: "normal"
+                    case .drop: "dropset"
+                    case .failure: "failure"
+                    }
+                    rows.append([w.name, start, end, w.notes, e.name, e.supersetGroup.map(String.init) ?? "", e.notes,
+                                 String(index), type, set.kg > 0 ? String(set.kg) : "", set.reps > 0 ? String(set.reps) : "",
+                                 set.meters.map { String($0 / 1000) } ?? "", set.seconds.map(String.init) ?? "",
+                                 set.rpe.map { String($0) } ?? ""])
+                }
+            }
+        }
+        return csv(rows)
     }
 
     static func decode(_ data: Data) throws -> BackupFile {
@@ -180,6 +213,7 @@ enum Backup {
                                    notes: d.notes, isBodyweight: d.isBodyweight, created: d.created)
             insert(m)
         }
+        if let types = f.exerciseTypes { ExerciseType.custom.merge(types) { current, _ in current } }
         var days = Set(c.all(HealthDay.self).map(\.date))
         for d in f.health where d.values.count == 8 && days.insert(d.date).inserted {
             let m = HealthDay(date: d.date)
@@ -222,8 +256,6 @@ enum Backup {
             }
             return ["workout", d(w.date), w.name, w.minutes.plain, "min", lifts.joined(separator: "; ")]
         }
-        rows += c.all(FoodEntry.self).map { ["food", d($0.date), $0.name, $0.kcal.plain, "kcal", "P\($0.protein.plain) C\($0.carbs.plain) F\($0.fat.plain)"] }
-        rows += c.all(WaterEntry.self).map { ["water", d($0.date), "", $0.ml.plain, "ml", ""] }
         return csv(rows)
     }
 }

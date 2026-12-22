@@ -112,7 +112,7 @@ enum Analytics {
 
     /// Total load (kg * reps) across completed working sets, excluding warm-ups.
     static func volume(_ exercises: [ExerciseLog]) -> Double {
-        exercises.flatMap { workingSets($0.sets) }.reduce(0) { $0 + $1.kg * Double($1.reps) }
+        exercises.filter { ExerciseType.of($0.name) != .assisted }.flatMap { workingSets($0.sets) }.reduce(0) { $0 + $1.kg * Double($1.reps) }
     }
 
     /// Number of completed working sets per muscle group over the last 7 days.

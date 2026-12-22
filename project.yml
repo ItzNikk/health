@@ -36,8 +36,8 @@ targets:
         LSSupportsOpeningDocumentsInPlace: true
         UIFileSharingEnabled: true
         NSSupportsLiveActivities: true
-        NSHealthShareUsageDescription: PulseFit reads the health data you choose on this iPhone to show your activity, recovery, nutrition, and body trends. It stays on your device unless you allow the AI coach to use it.
-        NSHealthUpdateUsageDescription: PulseFit saves the weight, body measurements, meals, and workouts you log to Apple Health when you allow writing.
+        NSHealthShareUsageDescription: PulseFit reads the health data you choose on this iPhone to show your activity, recovery, and body trends. It stays on your device unless you allow the AI coach to use it.
+        NSHealthUpdateUsageDescription: PulseFit saves the weight, body measurements, and workouts you log to Apple Health when you allow writing.
         NSFaceIDUsageDescription: Unlock your fitness data with Face ID.
     entitlements:
       path: Generated/PulseFit.entitlements

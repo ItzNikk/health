@@ -150,7 +150,8 @@ enum HevyImporter {
             }
 
             let repsVal = parseInt(value(in: row, headers: headers, key: "reps")) ?? 0
-            let distVal = parseDouble(value(in: row, headers: headers, key: "distance_km")) ?? 0
+            let distVal = parseDouble(value(in: row, headers: headers, key: "distance_km"))
+                ?? parseDouble(value(in: row, headers: headers, key: "distance_miles")).map { $0 * 1.609344 } ?? 0
             let durVal = parseDouble(value(in: row, headers: headers, key: "duration_seconds")) ?? 0
             let rpeVal = parseDouble(value(in: row, headers: headers, key: "rpe"))
             let setIdx = parseInt(value(in: row, headers: headers, key: "set_index"))
@@ -253,7 +254,9 @@ enum HevyImporter {
                         kg: raw.weightKg,
                         done: true,
                         type: raw.setType,
-                        rpe: raw.rpe
+                        rpe: raw.rpe,
+                        seconds: raw.durationSeconds > 0 ? Int(raw.durationSeconds) : nil,
+                        meters: raw.distanceKm > 0 ? raw.distanceKm * 1000 : nil
                     )
                     updated.sets.append((index: raw.setIndex ?? updated.sets.count, order: raw.order, log: log))
                     blocks.append(updated)
@@ -263,7 +266,9 @@ enum HevyImporter {
                         kg: raw.weightKg,
                         done: true,
                         type: raw.setType,
-                        rpe: raw.rpe
+                        rpe: raw.rpe,
+                        seconds: raw.durationSeconds > 0 ? Int(raw.durationSeconds) : nil,
+                        meters: raw.distanceKm > 0 ? raw.distanceKm * 1000 : nil
                     )
                     blocks.append(ExerciseBlock(
                         name: raw.exerciseTitle,
@@ -318,9 +323,11 @@ enum HevyImporter {
                 .filter { !$0.isEmpty }
         )
 
+        let existing = context.all(Workout.self).map { ($0.name, $0.date) }
         var insertedCount = 0
         for item in preview.workouts {
-            guard !existingIDs.contains(item.externalID) else { continue }
+            guard !existingIDs.contains(item.externalID),
+                  !existing.contains(where: { $0.0 == item.name && abs($0.1.timeIntervalSince(item.date)) < 60 }) else { continue }
             let workout = Workout(
                 date: item.date,
                 name: item.name,

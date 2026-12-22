@@ -94,7 +94,7 @@ struct OnboardingView: View {
                 )
 
                 VStack(alignment: .leading, spacing: 14) {
-                    featureRow("heart.fill", CardPalette.health.tileColor, "Two-Way Apple Health", "Read steps, sleep, heart rate, and workouts—and write weight, meals, and sessions back.")
+                    featureRow("heart.fill", CardPalette.health.tileColor, "Two-Way Apple Health", "Read steps, sleep, heart rate, and workouts—and write weight and sessions back.")
                     Divider()
                     featureRow("sparkles", CardPalette.lavender.tileColor, "Private AI Coach", "Runs on-device with Apple Intelligence, or connect your own HTTPS API.")
                     Divider()
@@ -196,7 +196,7 @@ struct OnboardingView: View {
                                 .font(.sectionTitle)
                                 .foregroundStyle(Color.ink)
                             BalancedText {
-                                Text("Read steps, sleep, heart rate, and workouts. Automatically write weight, meals, and workouts you log.")
+                                Text("Read steps, sleep, heart rate, and workouts. Automatically write weight and workouts you log.")
                                     .font(.cardDetail)
                                     .foregroundStyle(Color.inkSecondary)
                             }

@@ -13,8 +13,9 @@ struct ExercisePicker: View {
     @State private var selectedEquipment = "All"
     @State private var selectedMuscle = "All"
     @State private var showingNewCustom = false
+    @State private var detail: ExerciseRef?
 
-    private let equipmentFilters = ["All", "Barbell", "Dumbbell", "Cable", "Machine", "Bodyweight"]
+    private let equipmentFilters = ["All", "Barbell", "Dumbbell", "Cable", "Machine", "Bodyweight", "Kettlebell", "Other"]
     private var muscleFilters: [String] { ["All"] + Catalog.muscles }
 
     private var trimmedSearch: String {
@@ -158,6 +159,7 @@ struct ExercisePicker: View {
                     }
                 }
             }
+            .sheet(item: $detail) { ExerciseDetailSheet(name: $0.name) }
             .sheet(isPresented: $showingNewCustom) {
                 NewCustomExerciseSheet(initialName: trimmedSearch) { created in
                     choose(ExerciseLog(
@@ -244,6 +246,11 @@ struct ExercisePicker: View {
                     .foregroundStyle(Color.inkSecondary)
             }
             Spacer(minLength: 8)
+            Button { detail = ExerciseRef(name: name) } label: {
+                Image(systemName: "info.circle").font(.symbolLarge).frame(width: 36, height: 36)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Details for \(name)")
             Image(systemName: "plus.circle.fill")
                 .font(.symbolLarge)
                 .foregroundStyle(palette.accent)
@@ -308,6 +315,7 @@ struct NewCustomExerciseSheet: View {
     @State private var muscle = "Chest"
     @State private var equipment = "Barbell"
     @State private var isBodyweight = false
+    @State private var type = ExerciseType.weightReps
     @State private var notes = ""
 
     private let equipmentOptions = ["Barbell", "Dumbbell", "Cable", "Machine", "Bodyweight", "Kettlebell", "Other"]
@@ -331,7 +339,9 @@ struct NewCustomExerciseSheet: View {
                     .onChange(of: equipment) { _, newValue in
                         if newValue == "Bodyweight" { isBodyweight = true }
                     }
-                    Toggle("Bodyweight Exercise", isOn: $isBodyweight)
+                    Picker("Exercise Type", selection: $type) {
+                        ForEach(ExerciseType.allCases) { Text($0.label).tag($0) }
+                    }
                 }
 
                 Section("Notes") {
@@ -355,6 +365,7 @@ struct NewCustomExerciseSheet: View {
                             isBodyweight: isBodyweight
                         )
                         context.insert(created)
+                        ExerciseType.custom[created.name] = type.rawValue
                         try? context.save()
                         onSave?(created)
                         dismiss()

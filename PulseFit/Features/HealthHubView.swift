@@ -209,10 +209,6 @@ struct HealthHubView: View {
                     get: { health.autoWriteMeasurements }, set: { health.autoWriteMeasurements = $0 }
                 ))
                 Divider()
-                writeToggle("Meals & Macros", "Saves calories, protein, carbs, and fat", "fork.knife", .coral, Binding(
-                    get: { health.autoWriteNutrition }, set: { health.autoWriteNutrition = $0 }
-                ))
-                Divider()
                 writeToggle("Workouts", "Saves sessions, duration, distance, and energy", "figure.run", .sunset, Binding(
                     get: { health.autoWriteWorkouts }, set: { health.autoWriteWorkouts = $0 }
                 ))

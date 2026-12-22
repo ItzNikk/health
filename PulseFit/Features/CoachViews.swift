@@ -111,7 +111,7 @@ struct CoachView: View {
                     Text("Your Private Coach")
                         .font(.detailTitle)
                         .foregroundStyle(.white)
-                    Text("Grounded only in your logged workouts, weight, nutrition, and Apple Health trends.")
+                    Text("Grounded only in your logged workouts, weight, and Apple Health trends.")
                         .font(.cardDetail)
                         .foregroundStyle(Color.white.opacity(0.92))
                 }
@@ -334,16 +334,20 @@ struct ChatView: View {
     }
 
     private func bubble(_ message: ChatMessage) -> some View {
+        let parsed = CoachRoutine.split(message.text)
         let rendered = (try? AttributedString(
-            markdown: message.text,
+            markdown: parsed.text,
             options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        )) ?? AttributedString(message.text)
+        )) ?? AttributedString(parsed.text)
 
         return VStack(alignment: .leading, spacing: 6) {
             Text(rendered)
                 .font(.bodyText)
                 .foregroundStyle(message.isUser ? Color.onOwnContent : Color.ink)
                 .textSelection(.enabled)
+            ForEach(Array(parsed.routines.enumerated()), id: \.offset) { _, routine in
+                RoutineSuggestion(routine: routine)
+            }
             HStack(spacing: 10) {
                 if !message.usage.isEmpty {
                     Text(message.usage)
@@ -579,6 +583,28 @@ struct CoachSettingsView: View {
             .onAppear { key = Keychain.read() }
             .onChange(of: endpoint) { consent = false }
             .onChange(of: provider) { consent = false }
+        }
+    }
+}
+
+private struct RoutineSuggestion: View {
+    @Environment(\.modelContext) private var context
+    let routine: CoachRoutine
+    @State private var saved = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(routine.name).font(.rowTitle)
+            ForEach(Array(routine.exercises.enumerated()), id: \.offset) { _, item in
+                Text("\(item.sets ?? 3) × \(item.reps ?? 10)  \(item.name)").font(.note)
+            }
+            Button(saved ? "Saved to Routines" : "Save Routine", systemImage: saved ? "checkmark" : "plus") {
+                context.insert(Routine(name: routine.name, exercises: routine.logs))
+                try? context.save()
+                saved = true
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(saved)
         }
     }
 }
