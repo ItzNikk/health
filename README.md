@@ -25,6 +25,9 @@ A development or ad-hoc export from CI needs a paid Apple Developer account and 
 ## Apple Health
 Sideloading tools may not register the HealthKit capability for a free Apple ID. If "Connect Apple Health" reports a missing permission, that is why. Everything else works without it. Building from Xcode on a Mac with your own team, or a paid account, are the other routes to try.
 
+## Google Health (Fitbit, Pixel Watch)
+In the Google Health app open Connections → Apps and services → Apple Health and allow sharing. Then connect Apple Health in PulseFit. This needs HealthKit to work on your install.
+
 ## Coach
 - **On-device** (default): Apple's Foundation Models. Needs an Apple Intelligence capable iPhone with it turned on. Small context, so it sees a shortened summary.
 - **Your API**: OpenAI-compatible or Anthropic endpoint, full https URL, model and key. The key is kept in the Keychain. Sharing must be switched on.

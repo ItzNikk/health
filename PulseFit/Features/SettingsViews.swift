@@ -19,6 +19,7 @@ struct SettingsView: View {
                 }
                 if let profile = profiles.first { TargetsSection(profile: profile) }
                 Section {
+                    NavigationLink("Google Health") { GoogleHealthSettings() }
                     NavigationLink("Apple Health") { HealthSettings() }
                     NavigationLink("Reminders") { ReminderSettings() }
                     NavigationLink("Reports") { ReportsView() }

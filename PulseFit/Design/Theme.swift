@@ -27,15 +27,15 @@ enum AccentChoice: String, CaseIterable, Identifiable {
 }
 
 enum Theme {
-    static let canvas = Color.adaptive(light: 0xFFF7DA, dark: 0x0E0F11)
-    static let card = Color.adaptive(light: 0xFFFCEF, dark: 0x1A1C20)
+    static let canvas = Color.adaptive(light: 0xF6F4F1, dark: 0x0E0F11)
+    static let card = Color.adaptive(light: 0xFFFFFF, dark: 0x1A1C20)
     static let ink = Color.adaptive(light: 0x153D34, dark: 0xF4F1EA)
     static let secondary = Color.adaptive(light: 0x41584E, dark: 0xA9ADB5)
     static let green = Color.adaptive(light: 0x09634E, dark: 0x5ED3AE)
     static let blue = Color.adaptive(light: 0x1D5880, dark: 0x72BEF0)
     static let violet = Color.adaptive(light: 0x62448D, dark: 0xB99BF0)
     static let warm = Color.adaptive(light: 0x983D30, dark: 0xFF9F5A)
-    static let title = Font.system(.title2, design: .serif, weight: .bold)
+    static let title = Font.system(.title2, design: .default, weight: .bold)
     static let number = Font.system(.title, design: .rounded, weight: .bold).monospacedDigit()
 }
 
@@ -48,7 +48,7 @@ struct CanvasBackground: View {
         ZStack {
             Theme.canvas
             if !reduce {
-                wash(0xFFB52E, .topLeading, scheme == .dark ? 0.14 : 0.45)
+                wash(0xFFB52E, .topLeading, scheme == .dark ? 0.14 : 0.18)
                 wash(0xFF91B2, .topTrailing, scheme == .dark ? 0.07 : 0.22)
                 wash(0x9FE1BF, .bottomLeading, scheme == .dark ? 0.06 : 0.28)
                 wash(0xACABFF, .bottomTrailing, scheme == .dark ? 0.08 : 0.26)
@@ -68,7 +68,8 @@ struct CardStyle: ViewModifier {
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Theme.card, in: .rect(cornerRadius: 22))
-            .shadow(color: .black.opacity(0.06), radius: 6, y: 3)
+            .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(Theme.ink.opacity(0.06)))
+            .shadow(color: .black.opacity(0.05), radius: 10, y: 4)
     }
 }
 

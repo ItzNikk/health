@@ -52,6 +52,7 @@ struct RootView: View {
             if newPhase == .active, profiles.first?.onboarded == true {
                 Task {
                     await HealthService.shared.syncIfEnabled(context: context)
+                    try? await GoogleHealth.sync(context: context)
                     GoalEngine.evaluate(context: context)
                     await CoachService.weeklyReviewIfDue(context: context)
                 }

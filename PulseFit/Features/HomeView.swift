@@ -47,6 +47,7 @@ struct HomeView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 16) {
+                    hero
                     quickActions
                     ForEach(sections) { section($0) }
                     links
@@ -62,6 +63,25 @@ struct HomeView: View {
             .sheet(item: $sheet) { item in sheetContent(item) }
             .sensoryFeedback(.success, trigger: waterTaps)
         }
+    }
+
+    /// Today at a glance: three goal rings.
+    private var hero: some View {
+        HStack {
+            ring("Steps", todayHealth?.steps ?? 0, profile?.stepGoal ?? 0, .accentColor)
+            ring("Water", todayWater, profile?.waterGoalMl ?? 0, Theme.blue)
+            ring("Calories", todayKcal, profile?.calorieGoal ?? 0, Theme.green)
+        }
+        .card()
+    }
+
+    private func ring(_ title: String, _ value: Double, _ goal: Double, _ color: Color) -> some View {
+        VStack(spacing: 10) {
+            ProgressRing(progress: goal > 0 ? value / goal : 0, color: color)
+            Text(title).font(.caption.weight(.semibold)).foregroundStyle(Theme.secondary)
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
     }
 
     private var quickActions: some View {
@@ -105,7 +125,7 @@ struct HomeView: View {
                     StatTile(title: "Steps", value: dash(todayHealth?.steps), detail: "goal \((profile?.stepGoal ?? 0).clean)", symbol: "figure.walk")
                     StatTile(title: "Energy burned", value: dash((todayHealth?.activeKcal ?? 0) + (todayHealth?.restingKcal ?? 0)), detail: "active \(dash(todayHealth?.activeKcal)) kcal", symbol: "flame.fill", color: Theme.warm)
                 }
-                StatTile(title: "Sleep", value: (todayHealth?.sleepHours ?? 0) > 0 ? "\((todayHealth?.sleepHours ?? 0).clean) h" : "—", detail: "From Apple Health, night ending today", symbol: "bed.double.fill", color: Theme.violet)
+                StatTile(title: "Sleep", value: (todayHealth?.sleepHours ?? 0) > 0 ? "\((todayHealth?.sleepHours ?? 0).clean) h" : "—", detail: "Night ending today", symbol: "bed.double.fill", color: Theme.violet)
             }
         case .streak:
             HStack(spacing: 12) {
