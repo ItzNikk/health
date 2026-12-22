@@ -32,7 +32,7 @@ enum ExerciseType: String, CaseIterable, Identifiable, Sendable {
 
     static func of(_ name: String) -> ExerciseType {
         if let raw = custom[name], let type = ExerciseType(rawValue: raw) { return type }
-        return Catalog.exercises.first { $0.name == name }?.type ?? .weightReps
+        return Catalog.byName[name]?.type ?? .weightReps
     }
 }
 

@@ -134,7 +134,7 @@ struct LockView: View {
 }
 
 enum AppTab: Hashable { case home, workouts, profile, insights, coach, settings, search, dashboard
-    var isTab: Bool { [.home, .workouts, .profile, .search].contains(self) }
+    var isTab: Bool { [.dashboard, .home, .workouts, .profile, .search].contains(self) }
 }
 
 extension AppTab: Identifiable {
@@ -143,7 +143,16 @@ extension AppTab: Identifiable {
 
 @MainActor @Observable
 final class Router {
-    var tab: AppTab = .home
+    var tab: AppTab = Router.startTab
+
+    static var startTab: AppTab {
+        switch UserDefaults.standard.string(forKey: "startTab") {
+        case "home": .home
+        case "workouts": .workouts
+        case "profile": .profile
+        default: .dashboard
+        }
+    }
 }
 
 struct MainTabs: View {
@@ -153,6 +162,7 @@ struct MainTabs: View {
     var body: some View {
         @Bindable var router = router
         TabView(selection: $router.tab) {
+            Tab("Health", systemImage: "heart", value: AppTab.dashboard) { HomeView().modifier(ResumeBar()) }
             Tab("Home", systemImage: "house", value: AppTab.home) { FeedView().modifier(ResumeBar()) }
             Tab("Workout", systemImage: "dumbbell", value: AppTab.workouts) { WorkoutsView().modifier(ResumeBar()) }
             Tab("Profile", systemImage: "person", value: AppTab.profile) { ProfileView().modifier(ResumeBar()) }
@@ -171,7 +181,7 @@ struct MainTabs: View {
                 case .insights: InsightsView()
                 case .coach: CoachView()
                 case .settings: SettingsView()
-                default: HomeView()
+                default: EmptyView()
                 }
             }
             .presentationDragIndicator(.visible)

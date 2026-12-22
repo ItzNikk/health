@@ -16,16 +16,25 @@ struct Avatar: View {
     }
 }
 
+/// Exercise photo, or initials for custom exercises.
 struct InitialsCircle: View {
     let name: String
 
     var body: some View {
-        Text(name.split(separator: " ").prefix(2).compactMap(\.first).map { String($0) }.joined().uppercased())
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(Color.inkSecondary)
-            .frame(width: 44, height: 44)
-            .background(Color.elevatedSurface, in: .circle)
-            .accessibilityHidden(true)
+        Group {
+            if let file = Catalog.images[name], let image = UIImage(named: file) {
+                Image(uiImage: image).resizable().scaledToFill().background(Color.white)
+            } else {
+                Text(name.split(separator: " ").prefix(2).compactMap(\.first).map { String($0) }.joined().uppercased())
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.inkSecondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color.elevatedSurface)
+            }
+        }
+        .frame(width: 44, height: 44)
+        .clipShape(.circle)
+        .accessibilityHidden(true)
     }
 }
 
@@ -153,7 +162,6 @@ struct FeedView: View {
             .navigationTitle("Home")
             .toolbar {
                 NavigationLink { CustomizeHomeView() } label: { Label("Customize", systemImage: "slider.horizontal.3") }
-                Button("Health dashboard", systemImage: "heart") { router.tab = .dashboard }
                 Button("Coach", systemImage: "sparkles") { router.tab = .coach }
             }
         }
@@ -215,7 +223,7 @@ struct ProfileView: View {
                     .pickerStyle(.segmented)
                     Text("Dashboard").font(.headline)
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible())], spacing: 10) {
-                        Button { router.tab = .insights } label: { tile("Statistics", "chart.line.uptrend.xyaxis") }
+                        NavigationLink { StatisticsView() } label: { tile("Statistics", "chart.line.uptrend.xyaxis") }
                         NavigationLink { ExerciseListView() } label: { tile("Exercises", "dumbbell") }
                         NavigationLink { MeasurementsView() } label: { tile("Measures", "figure") }
                         NavigationLink { CalendarView() } label: { tile("Calendar", "calendar") }

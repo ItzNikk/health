@@ -55,6 +55,9 @@ struct ExerciseDetailView: View {
             .pickerStyle(.segmented)
             .listRowBackground(Color.clear)
             if tab == "Summary" { Section {
+                if let file = Catalog.images[name], let image = UIImage(named: file) {
+                    Image(uiImage: image).resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: 220)
+                }
                 if let info = Catalog.exercises.first(where: { $0.name == name }) {
                     LabeledContent("Muscle", value: info.muscle)
                     LabeledContent("Equipment", value: info.equipment)

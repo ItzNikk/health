@@ -22,7 +22,25 @@ enum Catalog {
     static let kinds = ["Strength", "Home", "Running", "Cycling", "Cardio"]
     static let measurements = ["Height", "Waist", "Chest", "Hips", "Neck", "Left arm", "Right arm", "Forearms", "Thighs", "Calves", "Body fat", "Muscle mass"]
 
-    static let exercises: [ExerciseInfo] = {
+    private struct Database: Decodable {
+        struct Entry: Decodable { let n, m, e, t, i: String }
+        let images: [String: String]
+        let extra: [Entry]
+    }
+
+    /// free-exercise-db (public domain).
+    private static let database: Database = Bundle.main.url(forResource: "exercises", withExtension: "json")
+        .flatMap { try? JSONDecoder().decode(Database.self, from: Data(contentsOf: $0)) } ?? Database(images: [:], extra: [])
+
+    static let images: [String: String] = database.images.merging(database.extra.map { ($0.n, $0.i) }) { first, _ in first }
+
+    static let exercises: [ExerciseInfo] = core + database.extra.map {
+        ExerciseInfo(name: $0.n, muscle: $0.m, equipment: $0.e, type: ExerciseType(rawValue: $0.t) ?? .weightReps)
+    }
+
+    static let byName = Dictionary(exercises.map { ($0.name, $0) }) { first, _ in first }
+
+    static let core: [ExerciseInfo] = {
         let rows: [(String, String, String, ExerciseType)] = [
         ("Straight Leg Deadlift", "Hamstrings", "Barbell", .weightReps),
         ("Iso-Lateral Chest Press (Machine)", "Chest", "Machine", .weightReps),

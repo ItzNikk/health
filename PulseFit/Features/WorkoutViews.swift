@@ -1034,10 +1034,7 @@ struct WorkoutEditor: View {
         } header: {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 10) {
-                    Image(systemName: "dumbbell.fill")
-                        .foregroundStyle(Color.brand)
-                        .frame(width: 40, height: 40)
-                        .background(Color.elevatedSurface, in: .circle)
+                    InitialsCircle(name: exValue.name)
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 6) {
                             Button { detail = ExerciseRef(name: exValue.name) } label: {

@@ -133,7 +133,7 @@ enum CoachContext {
                 if !series.isEmpty { out.append("TREND \(name) est 1RM: " + series.map { "\(date($0.date)) \($0.value.rounded().plain)" }.joined(separator: "; ")) }
             }
             if wants(["routine", "plan", "split", "program"]) {
-                out.append("EXERCISES: " + Catalog.exercises.map(\.name).joined(separator: ", "))
+                out.append("EXERCISES: " + Catalog.core.map(\.name).joined(separator: ", "))
             }
             let records = Analytics.personalRecords(all)
             if !records.isEmpty {

@@ -99,30 +99,44 @@ final class ActiveWorkout {
 
 struct ResumeBar: ViewModifier {
     @State private var open = false
+    @State private var confirm = false
 
     func body(content: Content) -> some View {
         content
             .safeAreaInset(edge: .bottom) {
                 if let workout = ActiveWorkout.shared.current {
-                    Button { open = true } label: {
-                        HStack {
-                            Image(systemName: "chevron.up")
-                            VStack(alignment: .leading) {
-                                Text(workout.name).font(.subheadline.weight(.semibold))
-                                Text("Workout in progress").font(.caption).foregroundStyle(Color.inkSecondary)
+                    HStack(spacing: 12) {
+                        Button { open = true } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: "chevron.up")
+                                VStack(alignment: .leading) {
+                                    HStack(spacing: 6) {
+                                        Circle().fill(Color.success).frame(width: 8, height: 8)
+                                        Text(workout.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                                        Text(workout.started, style: .timer).font(.subheadline.monospacedDigit())
+                                    }
+                                    Text(workout.exercises.last?.name ?? "No exercise")
+                                        .font(.caption).foregroundStyle(Color.inkSecondary).lineLimit(1)
+                                }
+                                Spacer(minLength: 0)
                             }
-                            Spacer()
-                            Text(workout.started, style: .timer).monospacedDigit().multilineTextAlignment(.trailing)
+                            .contentShape(.rect)
                         }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 10)
-                        .glassEffect(.regular.interactive(), in: .capsule)
-                        .padding(.horizontal, 16)
-                        .padding(.bottom, 6)
+                        Button("Discard", systemImage: "trash", role: .destructive) { confirm = true }
+                            .labelStyle(.iconOnly)
+                            .foregroundStyle(Color.critical)
                     }
                     .buttonStyle(.plain)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .glassEffect(.regular, in: .capsule)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 6)
                 }
             }
             .sheet(isPresented: $open) { WorkoutEditor(routine: nil) }
+            .confirmationDialog("Discard this workout?", isPresented: $confirm, titleVisibility: .visible) {
+                Button("Discard Workout", role: .destructive) { SavedWorkout.clear() }
+            }
     }
 }

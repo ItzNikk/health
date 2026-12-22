@@ -12,6 +12,7 @@ struct SettingsView: View {
     @AppStorage("accent") private var accent = AccentChoice.ocean.rawValue
     @AppStorage("faceLock") private var faceLock = false
     @AppStorage("fontStyle") private var font = "system"
+    @AppStorage("startTab") private var startTab = "health"
     @AppStorage("defaultRest") private var defaultRest = 90
     @AppStorage("autoRest") private var autoRest = true
     @State private var importing = false
@@ -72,6 +73,12 @@ struct SettingsView: View {
                 }
 
                 Section("Customize") {
+                    Picker("Open app on", selection: $startTab) {
+                        Text("Health").tag("health")
+                        Text("Home").tag("home")
+                        Text("Workout").tag("workouts")
+                        Text("Profile").tag("profile")
+                    }
                     Picker("Font", selection: $font) {
                         Text("System").tag("system")
                         Text("Rounded").tag("rounded")
