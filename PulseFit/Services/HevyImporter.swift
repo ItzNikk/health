@@ -194,6 +194,8 @@ enum HevyImporter {
             groupedWorkouts[key, default: []].append(raw)
         }
 
+        let isoFormatter = ISO8601DateFormatter()
+        isoFormatter.formatOptions = [.withInternetDateTime]
         var workoutsToImport: [HevyParsedWorkout] = []
         var seenExternalIDs = existingIDs
         var skippedCount = 0
