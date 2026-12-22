@@ -1,0 +1,67 @@
+name: Build IPA
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ipa:
+    # Xcode 27 / iOS 27 SDK runner image.
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Show Xcode
+        run: xcodebuild -version
+      - name: Generate project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+      - name: Archive (unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild archive -project PulseFit.xcodeproj -scheme PulseFit -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath build/PulseFit.xcarchive \
+            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO 2>&1 | tee build.log
+      - name: Package IPA
+        run: |
+          mkdir -p out/Payload
+          cp -R build/PulseFit.xcarchive/Products/Applications/PulseFit.app out/Payload/
+          # Ad-hoc signature that carries the entitlements for the sideloading tool to read.
+          codesign --force --sign - --entitlements Generated/PulseFit.entitlements out/Payload/PulseFit.app
+          (cd out && zip -qry PulseFit.ipa Payload)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PulseFit-ipa
+          path: out/PulseFit.ipa
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: build-log
+          path: build.log
+
+  tests:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+      - name: Run tests
+        run: |
+          set -o pipefail
+          ID=$(xcrun simctl list devices available | grep -m1 'iPhone' | grep -oE '[0-9A-F-]{36}')
+          xcodebuild test -project PulseFit.xcodeproj -scheme PulseFit -destination "id=$ID" CODE_SIGNING_ALLOWED=NO 2>&1 | tee test.log
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: test-log
+          path: test.log

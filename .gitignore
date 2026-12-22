@@ -1,0 +1,8 @@
+*.xcodeproj
+Generated/
+build/
+out/
+*.p12
+*.mobileprovision
+*.cer
+.DS_Store

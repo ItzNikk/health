@@ -1,0 +1,56 @@
+name: PulseFit
+options:
+  deploymentTarget:
+    iOS: "26.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    TARGETED_DEVICE_FAMILY: "1"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  PulseFit:
+    type: application
+    platform: iOS
+    sources: [PulseFit]
+    settings:
+      base:
+        # Never change this: a new identifier means a new, empty sandbox.
+        PRODUCT_BUNDLE_IDENTIFIER: com.pulsefit.tracker
+    info:
+      path: Generated/Info.plist
+      properties:
+        CFBundleDisplayName: PulseFit
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        LSSupportsOpeningDocumentsInPlace: true
+        UIFileSharingEnabled: true
+        NSHealthShareUsageDescription: PulseFit reads the health data you choose, to show your trends. It stays on your iPhone unless you allow the AI coach to use it.
+        NSHealthUpdateUsageDescription: PulseFit saves weight, water and workouts you log to Apple Health when you turn that on.
+        NSFaceIDUsageDescription: Unlock your fitness data with Face ID.
+    entitlements:
+      path: Generated/PulseFit.entitlements
+      properties:
+        com.apple.developer.healthkit: true
+  PulseFitTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    dependencies:
+      - target: PulseFit
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.pulsefit.tracker.tests
+schemes:
+  PulseFit:
+    build:
+      targets:
+        PulseFit: all
+    test:
+      targets: [PulseFitTests]

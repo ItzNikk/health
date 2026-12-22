@@ -1,0 +1,56 @@
+import AppIntents
+import SwiftData
+
+/// Siri, Shortcuts, Spotlight and Action button. No Siri entitlement is needed.
+struct LogWeightIntent: AppIntent {
+    static let title: LocalizedStringResource = "Log weight"
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
+    @Parameter(title: "Weight in your app units") var weight: Double
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let context = try Store.shared.get().mainContext
+        let units = Units(metric: context.profile().metric)
+        let kg = units.kg(weight)
+        guard kg > 25, kg < 400 else { return .result(dialog: "That weight looks out of range, so I didn't save it.") }
+        context.insert(WeightEntry(kg: kg, note: "Siri"))
+        try context.save()
+        return .result(dialog: "Saved \(weight.clean) \(units.weight).")
+    }
+}
+
+struct LogWaterIntent: AppIntent {
+    static let title: LocalizedStringResource = "Log water"
+    @Parameter(title: "Millilitres", default: 250) var millilitres: Int
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        guard millilitres > 0, millilitres <= 3000 else { return .result(dialog: "Choose between 1 and 3000 millilitres.") }
+        let context = try Store.shared.get().mainContext
+        context.insert(WaterEntry(ml: Double(millilitres)))
+        try context.save()
+        return .result(dialog: "Added \(millilitres) millilitres of water.")
+    }
+}
+
+struct WeekSummaryIntent: AppIntent {
+    static let title: LocalizedStringResource = "Weekly fitness summary"
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let context = try Store.shared.get().mainContext
+        let since = Date.now.addingTimeInterval(-7 * Analytics.day)
+        let week = context.all(Workout.self).filter { $0.date > since }
+        let minutes = week.reduce(0) { $0 + $1.minutes }
+        return .result(dialog: "In the last 7 days you logged \(week.count) workouts and \(minutes.clean) minutes.")
+    }
+}
+
+struct PulseShortcuts: AppShortcutsProvider {
+    static var appShortcuts: [AppShortcut] {
+        AppShortcut(intent: LogWeightIntent(), phrases: ["Log my weight in \(.applicationName)"], shortTitle: "Log weight", systemImageName: "scalemass")
+        AppShortcut(intent: LogWaterIntent(), phrases: ["Log water in \(.applicationName)"], shortTitle: "Log water", systemImageName: "drop")
+        AppShortcut(intent: WeekSummaryIntent(), phrases: ["How was my week in \(.applicationName)"], shortTitle: "My week", systemImageName: "chart.bar")
+    }
+}
