@@ -251,67 +251,42 @@ struct WorkoutsView: View {
     // MARK: Start Empty Workout
 
     private var startEmptyCard: some View {
-        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
-        return VStack(alignment: .leading, spacing: 14) {
-            AdaptiveStack(alignment: .leading, spacing: 12) {
-                IconTile(systemImage: "flame.fill", color: Color(hex: 0xFF7A45), size: 42)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Quick Start")
-                        .font(.detailTitle)
-                        .foregroundStyle(.white)
-                    Text("Log sets, RPE, supersets, rest timers, and PRs live.")
-                        .font(.cardDetail)
-                        .foregroundStyle(Color.white.opacity(0.88))
-                }
-            }
-
-            Button {
-                if savedDraft != nil {
-                    confirmDiscardDraft = true
-                } else {
-                    draft = WorkoutDraft(routine: nil)
-                }
-            } label: {
-                Label("Start Empty Workout", systemImage: "plus.circle.fill")
-                    .font(.buttonLabel)
-                    .frame(maxWidth: .infinity, minHeight: 46)
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(.white)
-            .foregroundStyle(Color(hex: 0x0B0C10))
+        Button {
+            if savedDraft != nil { confirmDiscardDraft = true } else { draft = WorkoutDraft(routine: nil) }
+        } label: {
+            Label("Start Empty Workout", systemImage: "plus")
+                .font(.headline)
+                .foregroundStyle(Color.ink)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(16)
+                .background(Color.surface, in: .rect(cornerRadius: 12))
         }
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            LinearGradient(
-                colors: [Color(hex: 0xEA580C), Color(hex: 0xD946EF).opacity(0.85)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            ),
-            in: shape
-        )
-        .overlay(shape.strokeBorder(Color.white.opacity(0.18), lineWidth: 1))
+        .buttonStyle(PressableStyle())
     }
 
     // MARK: Routines Card
 
     private var routinesCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                SectionHeading("Routines", symbol: "list.bullet.clipboard.fill", color: CardPalette.indigo.tileColor)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Routines").font(.title3.bold())
+                Spacer()
                 if routines.count > 1 {
-                    Button {
-                        showingReorder = true
-                    } label: {
-                        Image(systemName: "arrow.up.arrow.down")
-                            .font(.metricCaption)
-                            .foregroundStyle(CardPalette.indigo.accent)
-                            .frame(width: 32, height: 32)
-                            .background(Color.elevatedSurface, in: .circle)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Reorder routines")
+                    Button("Reorder", systemImage: "arrow.up.arrow.down") { showingReorder = true }
+                        .labelStyle(.iconOnly)
                 }
+            }
+            HStack(spacing: 10) {
+            Button {
+                let routine = Routine(name: "New Routine", exercises: [])
+                routine.order = (routines.map(\.order).max() ?? -1) + 1
+                context.insert(routine)
+                try? context.save()
+                editing = routine
+            } label: {
+                tile("New Routine", "list.clipboard")
+            }
+            .buttonStyle(PressableStyle())
                 Menu {
                     ForEach(Catalog.templates, id: \.name) { template in
                         Button(template.name) {
@@ -323,11 +298,8 @@ struct WorkoutsView: View {
                         }
                     }
                 } label: {
-                    Label("Templates", systemImage: "square.on.square")
-                        .font(.metricCaption)
+                    tile("Explore", "magnifyingglass")
                 }
-                .buttonStyle(.bordered)
-                .tint(CardPalette.indigo.accent)
             }
 
             if routines.isEmpty {
@@ -348,31 +320,20 @@ struct WorkoutsView: View {
                 }
             }
 
-            Button {
-                let nextOrder = (routines.map(\.order).max() ?? -1) + 1
-                let routine = Routine(name: "New Routine", exercises: [])
-                routine.order = nextOrder
-                context.insert(routine)
-                try? context.save()
-                editing = routine
-            } label: {
-                Label("New Routine", systemImage: "plus")
-                    .font(.buttonLabel)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(CardPalette.indigo.tileColor)
         }
-        .colorfulCard(.neutral)
+    }
+
+    private func tile(_ title: String, _ symbol: String) -> some View {
+        Label(title, systemImage: symbol)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(Color.ink)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(Color.surface, in: .rect(cornerRadius: 12))
     }
 
     private func routineCardRow(_ routine: Routine) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
-        return VStack(alignment: .leading, spacing: 10) {
+        return VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 10) {
-                if !dynamicTypeSize.isAccessibilitySize {
-                    IconTile(systemImage: "dumbbell.fill", color: CardPalette.indigo.tileColor, size: 32)
-                }
                 VStack(alignment: .leading, spacing: 3) {
                     Text(routine.name)
                         .font(.rowTitle)
@@ -436,11 +397,10 @@ struct WorkoutsView: View {
                     .frame(maxWidth: .infinity, minHeight: 38)
             }
             .buttonStyle(.borderedProminent)
-            .tint(CardPalette.indigo.tileColor.opacity(0.9))
+            .buttonBorderShape(.roundedRectangle(radius: 10))
         }
-        .padding(12)
-        .background(Color.elevatedSurface, in: shape)
-        .overlay(shape.strokeBorder(Color.cardBorder, lineWidth: 0.75))
+        .padding(14)
+        .background(Color.surface, in: .rect(cornerRadius: 14))
     }
 
     // MARK: History Card
@@ -448,7 +408,8 @@ struct WorkoutsView: View {
     private var historyCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
-                SectionHeading("History", symbol: "clock.arrow.circlepath", color: CardPalette.mint.tileColor)
+                Text("History").font(.title3.bold())
+                Spacer()
                 Button {
                     showingImport = true
                 } label: {
@@ -482,15 +443,16 @@ struct WorkoutsView: View {
                         WorkoutDetail(workout: workout)
                     } label: {
                         WorkoutRow(workout: workout, units: units)
+                            .padding(14)
+                            .background(Color.surface, in: .rect(cornerRadius: 14))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressableStyle())
                     .contextMenu {
                         Button("Delete", systemImage: "trash", role: .destructive) {
                             context.delete(workout)
                             try? context.save()
                         }
                     }
-                    if workout.id != history.last?.id { Divider() }
                 }
             }
         }
@@ -570,56 +532,35 @@ struct WorkoutRow: View {
     }
 
     var body: some View {
-        AdaptiveStack(alignment: .leading, spacing: 12) {
-            if !dynamicTypeSize.isAccessibilitySize {
-                IconTile(systemImage: symbol, color: palette.tileColor, size: 36)
-            }
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    Text(workout.name)
-                        .font(.rowTitle)
-                        .foregroundStyle(Color.ink)
-                        .lineLimit(1)
-                    if workout.source == "hevy" {
-                        StatusPill(text: "Hevy", symbol: "arrow.down.circle.fill", color: Color(hex: 0x38BDF8))
-                    } else if !workout.externalID.isEmpty && workout.name.contains("Apple Health") {
-                        StatusPill(text: "Health", symbol: "heart.fill", color: .healthAccent)
-                    }
-                }
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(workout.name).font(.headline).foregroundStyle(Color.ink)
                 Text(workout.date.formatted(date: .abbreviated, time: .shortened))
-                    .font(.caption)
-                    .foregroundStyle(Color.inkSecondary)
-
-                HStack(spacing: 12) {
-                    metricChip(icon: "timer", text: "\(workout.minutes.clean)m")
-                    if totalVolume > 0 {
-                        metricChip(icon: "scalemass.fill", text: units.weightText(totalVolume))
-                    }
-                    if workingSetCount > 0 {
-                        metricChip(icon: "checkmark.circle", text: "\(workingSetCount) sets")
-                    }
-                }
+                    .font(.caption).foregroundStyle(Color.inkSecondary)
             }
-            Spacer(minLength: 4)
-            Image(systemName: "chevron.right")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(Color.inkSecondary)
-                .accessibilityHidden(true)
+            HStack(spacing: 28) {
+                stat("Time", "\(workout.minutes.clean) min")
+                stat("Volume", units.weightText(totalVolume))
+                stat("Sets", "\(workingSetCount)")
+            }
+            ForEach(workout.exercises.prefix(3)) { exercise in
+                Text("\(exercise.sets.filter(\.done).count) sets \(exercise.name)")
+                    .font(.subheadline).foregroundStyle(Color.ink).lineLimit(1)
+            }
+            if workout.exercises.count > 3 {
+                Text("See \(workout.exercises.count - 3) more exercises")
+                    .font(.caption).foregroundStyle(Color.inkSecondary)
+            }
         }
-        .padding(.vertical, 4)
-        .frame(minHeight: 54)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
     }
 
-    private func metricChip(icon: String, text: String) -> some View {
-        HStack(spacing: 4) {
-            Image(systemName: icon)
-                .font(.caption2)
-                .foregroundStyle(Color.inkSecondary)
-            Text(text)
-                .font(.caption.weight(.medium).monospacedDigit())
-                .foregroundStyle(Color.inkSecondary)
+    private func stat(_ title: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.caption).foregroundStyle(Color.inkSecondary)
+            Text(value).font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(Color.ink)
         }
     }
 }
@@ -895,7 +836,7 @@ struct WorkoutEditor: View {
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
             .pulseScreen()
-            .navigationTitle(name.isEmpty ? "Workout" : name)
+            .navigationTitle("Log Workout")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -904,6 +845,7 @@ struct WorkoutEditor: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Finish", action: save)
                         .fontWeight(.bold)
+                        .buttonStyle(.borderedProminent)
                         .disabled(!canSave)
                 }
             }
@@ -960,36 +902,13 @@ struct WorkoutEditor: View {
     // MARK: Session Summary Header
 
     private var summaryHeader: some View {
-        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
         return VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("DURATION")
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(Color.inkSecondary)
-                    Text(started, style: .timer)
-                        .font(.ringNumber)
-                        .foregroundStyle(Color.ink)
-                }
-                Spacer()
-                VStack(alignment: .center, spacing: 2) {
-                    Text("VOLUME")
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(Color.inkSecondary)
-                    Text(units.weightText(liveVolume))
-                        .font(.ringNumber)
-                        .foregroundStyle(Color.ink)
-                }
-                Spacer()
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text("SETS")
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(Color.inkSecondary)
-                    Text("\(liveDoneSets)")
-                        .font(.ringNumber)
-                        .foregroundStyle(Color(hex: 0x34D399))
-                }
+            HStack(alignment: .top) {
+                liveStat("Duration") { Text(started, style: .timer).foregroundStyle(Color.brand) }
+                liveStat("Volume") { Text(units.weightText(liveVolume)) }
+                liveStat("Sets") { Text("\(liveDoneSets)") }
             }
+            Divider()
 
             DisclosureGroup("Session Details", isExpanded: $showSessionDetails) {
                 VStack(spacing: 10) {
@@ -1016,9 +935,14 @@ struct WorkoutEditor: View {
             .font(.caption.weight(.semibold))
             .tint(Color.inkSecondary)
         }
-        .padding(14)
-        .background(Color.surface, in: shape)
-        .overlay(shape.strokeBorder(Color.cardBorder, lineWidth: 1))
+    }
+
+    private func liveStat<V: View>(_ title: String, @ViewBuilder value: () -> V) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.caption).foregroundStyle(Color.inkSecondary)
+            value().font(.headline.monospacedDigit())
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     // MARK: Exercise Block (Hevy Set Table)
@@ -1060,7 +984,7 @@ struct WorkoutEditor: View {
                 .background(
                     set.done
                         ? (isPR ? Color(hex: 0xFBBF24).opacity(0.10) : Color(hex: 0x34D399).opacity(0.10))
-                        : Color.surface
+                        : Color.appCanvas
                 )
                 .overlay(alignment: .leading) {
                     if let bar = supersetColor {
@@ -1081,12 +1005,10 @@ struct WorkoutEditor: View {
 
             // Footer: Notes + Add Set
             VStack(alignment: .leading, spacing: 8) {
-                TextField("Add exercise notes...", text: exercise.notes)
+                TextField("Add notes here...", text: exercise.notes)
                     .font(.caption)
                     .foregroundStyle(Color.inkSecondary)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 7)
-                    .background(Color.elevatedSurface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .padding(.vertical, 4)
 
                 Button {
                     let last = exercise.wrappedValue.sets.last
@@ -1105,7 +1027,7 @@ struct WorkoutEditor: View {
                 .foregroundStyle(Color.ink)
             }
             .padding(12)
-            .background(Color.surface)
+            .background(Color.appCanvas)
             .overlay(alignment: .leading) {
                 if let bar = supersetColor {
                     Rectangle().fill(bar).frame(width: 4)
@@ -1116,7 +1038,11 @@ struct WorkoutEditor: View {
             .listRowSeparator(.hidden)
         } header: {
             VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 8) {
+                HStack(spacing: 10) {
+                    Image(systemName: "dumbbell.fill")
+                        .foregroundStyle(Color.brand)
+                        .frame(width: 40, height: 40)
+                        .background(Color.elevatedSurface, in: .circle)
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 6) {
                             Button { detail = ExerciseRef(name: exValue.name) } label: {
@@ -1139,9 +1065,9 @@ struct WorkoutEditor: View {
                             Text(exValue.muscle)
                                 .font(.caption)
                                 .foregroundStyle(Color.inkSecondary)
-                            Label(formatRest(restForExercise), systemImage: "timer")
-                                .font(.caption.monospacedDigit())
-                                .foregroundStyle(CardPalette.sunset.accent)
+                            Label("Rest Timer: \(formatRest(restForExercise))", systemImage: "timer")
+                                .font(.subheadline.monospacedDigit())
+                                .foregroundStyle(Color.brand)
                         }
                     }
 
@@ -1213,7 +1139,7 @@ struct WorkoutEditor: View {
             .padding(.top, 12)
             .padding(.bottom, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.surface)
+            .background(Color.appCanvas)
             .overlay(alignment: .leading) {
                 if let bar = supersetColor {
                     Rectangle().fill(bar).frame(width: 4)

@@ -68,63 +68,21 @@ struct BalancedText: Layout {
 /// when Reduce Motion or Reduce Transparency is enabled.
 struct CanvasBackdrop: View {
     var mood: TimeMood = .current()
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.colorScheme) private var scheme
-    @State private var drift = false
-
-    var body: some View {
-        ZStack {
-            Color.appCanvas
-            if !reduceTransparency {
-                let washes = mood.canvasWashes
-                let alpha = scheme == .dark ? 0.22 : 0.40
-                Circle()
-                    .fill(RadialGradient(colors: [washes[0].opacity(alpha), .clear], center: .center, startRadius: 10, endRadius: 280))
-                    .frame(width: 520, height: 520)
-                    .offset(x: drift ? -110 : -160, y: drift ? -240 : -300)
-                Circle()
-                    .fill(RadialGradient(colors: [washes[1].opacity(alpha * 0.85), .clear], center: .center, startRadius: 10, endRadius: 260))
-                    .frame(width: 480, height: 480)
-                    .offset(x: drift ? 150 : 120, y: drift ? -100 : -40)
-                Circle()
-                    .fill(RadialGradient(colors: [washes[2].opacity(alpha * 0.7), .clear], center: .center, startRadius: 10, endRadius: 280))
-                    .frame(width: 500, height: 500)
-                    .offset(x: drift ? -40 : 60, y: drift ? 280 : 220)
-            }
-        }
-        .ignoresSafeArea()
-        .onAppear {
-            guard !reduceMotion && !reduceTransparency else { return }
-            withAnimation(.easeInOut(duration: 9).repeatForever(autoreverses: true)) {
-                drift = true
-            }
-        }
-    }
+    var body: some View { Color.appCanvas.ignoresSafeArea() }
 }
 
 // MARK: - Colorful Opaque Cards
 
 struct ColorfulCardModifier: ViewModifier {
     var palette: CardPalette = .neutral
-    var cornerRadius: CGFloat = 20
-    var padding: CGFloat = 16
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var cornerRadius: CGFloat = 14
+    var padding: CGFloat = 14
 
     func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        let still = reduceMotion
-        return content
+        content
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(palette.gradient, in: shape)
-            .overlay(shape.strokeBorder(palette.strokeColor, lineWidth: 1))
-            .shadow(color: Color.black.opacity(0.06), radius: 12, x: 0, y: 5)
-            .scrollTransition(.animated(.smooth(duration: 0.28))) { view, phase in
-                view
-                    .opacity(phase.isIdentity || still ? 1 : 0.85)
-                    .scaleEffect(phase.isIdentity || still ? 1 : 0.98)
-            }
+            .background(Color.surface, in: .rect(cornerRadius: min(cornerRadius, 16)))
     }
 }
 
@@ -152,7 +110,7 @@ struct StaggeredAppearModifier: ViewModifier {
 
 extension View {
     /// Opaque colorful content card. Keeps Liquid Glass strictly for navigation bars and floating controls.
-    func colorfulCard(_ palette: CardPalette = .neutral, cornerRadius: CGFloat = 20, padding: CGFloat = 16) -> some View {
+    func colorfulCard(_ palette: CardPalette = .neutral, cornerRadius: CGFloat = 14, padding: CGFloat = 14) -> some View {
         modifier(ColorfulCardModifier(palette: palette, cornerRadius: cornerRadius, padding: padding))
     }
 
@@ -227,20 +185,9 @@ struct IconTile: View {
             .font(.system(size: size * symbolScale, weight: .semibold))
             .frame(width: size, height: size)
 
-        Group {
-            switch style {
-            case .filled:
-                symbol
-                    .foregroundStyle(.white)
-                    .background(color.gradient, in: shape)
-            case .tinted:
-                symbol
-                    .foregroundStyle(color)
-                    .background(Color.iconTile.gradient, in: shape)
-                    .overlay(shape.strokeBorder(Color.iconTileBorder, lineWidth: 0.5))
-                    .environment(\.colorScheme, .dark)
-            }
-        }
+        symbol
+            .foregroundStyle(color)
+            .background(color.opacity(0.15), in: shape)
         .accessibilityHidden(true)
     }
 }
@@ -411,15 +358,9 @@ struct StatCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            AdaptiveStack(alignment: .leading, spacing: 8) {
-                if !dynamicTypeSize.isAccessibilitySize {
-                    IconTile(systemImage: symbol, color: palette.tileColor, size: 28)
-                }
-                Text(title)
-                    .font(.metricCaption)
-                    .foregroundStyle(palette.accent)
-                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-            }
+            Text(title)
+                .font(.metricCaption)
+                .foregroundStyle(Color.inkSecondary)
             Text(value)
                 .font(.statNumber)
                 .foregroundStyle(Color.ink)

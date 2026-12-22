@@ -20,7 +20,7 @@ struct SetHeader: View {
         .foregroundStyle(Color.inkSecondary)
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
-        .background(Color.surface)
+        .background(Color.appCanvas)
     }
 }
 
@@ -53,9 +53,8 @@ struct SetRow: View {
                     Text(set.type.displayCode(workingIndex: number)).font(.caption.weight(.bold).monospacedDigit())
                     if let rpe = set.rpe { Text("@\(rpe.clean)").font(.system(size: 8)) }
                 }
-                .foregroundStyle(.white)
+                .foregroundStyle(set.type == .working ? Color.ink : set.type.tintColor)
                 .frame(width: 30, height: 30)
-                .background(set.type.tintColor, in: .rect(cornerRadius: 8))
             }
             .frame(width: 34)
 
@@ -105,7 +104,7 @@ struct SetRow: View {
             .font(.subheadline.weight(.semibold).monospacedDigit())
             .padding(.vertical, 6)
             .frame(width: width)
-            .background(Color.elevatedSurface, in: .rect(cornerRadius: 8))
+            .background(set.done ? Color.clear : Color.elevatedSurface, in: .rect(cornerRadius: 8))
     }
 }
 
