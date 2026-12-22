@@ -14,9 +14,9 @@ concurrency:
 
 jobs:
   build-test-release:
-    # Build with Xcode 27 / iOS 27 SDK.
-    runs-on: xcode-27
-    timeout-minutes: 60
+    # macos-26-intel starts immediately (prebuilt xcodegen.zip + build without archive/dSYM).
+    runs-on: macos-26-intel
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v7
