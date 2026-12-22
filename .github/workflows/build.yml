@@ -4,6 +4,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      skip_tests:
+        description: "Skip simulator tests for faster IPA build"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -14,8 +19,8 @@ concurrency:
 
 jobs:
   build-test-release:
-    # macos-26 is the GA Apple Silicon pool (Xcode 26 / iOS 26 SDK) and avoids xcode-27 queue starvation.
-    runs-on: macos-26
+    # macos-26-intel uses the x64 pool to avoid macOS arm64 capacity queue timeouts.
+    runs-on: macos-26-intel
     timeout-minutes: 45
     steps:
       - name: Checkout
@@ -31,6 +36,7 @@ jobs:
           xcodegen generate
 
       - name: Run tests
+        if: ${{ !inputs.skip_tests }}
         run: |
           set -eo pipefail
           ID=$(xcrun simctl list devices available -j | python3 -c '
