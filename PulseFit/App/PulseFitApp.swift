@@ -48,7 +48,7 @@ struct RootView: View {
         }
         .animation(.smooth(duration: 0.35), value: profiles.first?.onboarded == true)
         .environment(router)
-        .tint(activeAccent.color)
+        .tint(Color.brand)
         .preferredColorScheme(appearance == "light" ? .light : appearance == "dark" ? .dark : nil)
         .overlay {
             if faceLock && (!unlocked || phase != .active) {
@@ -146,7 +146,7 @@ struct MainTabs: View {
         TabView(selection: $router.tab) {
             Tab("Home", systemImage: "house.fill", value: AppTab.home) { HomeView() }
             Tab("Insights", systemImage: "chart.xyaxis.line", value: AppTab.insights) { InsightsView() }
-            Tab("Workouts", systemImage: "dumbbell.fill", value: AppTab.workouts) { WorkoutsView() }
+            Tab("Workout", systemImage: "dumbbell.fill", value: AppTab.workouts) { WorkoutsView() }
             Tab("Coach", systemImage: "sparkles", value: AppTab.coach) { CoachView() }
             Tab("Settings", systemImage: "gearshape.fill", value: AppTab.settings) { SettingsView(embedded: true) }
             Tab("Search", systemImage: "magnifyingglass", value: AppTab.search, role: .search) { GlobalSearchView() }

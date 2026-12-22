@@ -13,6 +13,7 @@ struct ExerciseDetailView: View {
     @Query private var customs: [CustomExercise]
     let name: String
     @State private var metric = "Best set"
+    @State private var tab = "Summary"
 
     private var units: Units { Units(metric: profiles.first?.metric ?? true) }
     private var type: ExerciseType { .of(name) }
@@ -47,7 +48,13 @@ struct ExerciseDetailView: View {
         let all = sessions
         let selected = metrics.contains(metric) ? metric : metrics[0]
         List {
-            Section {
+            Picker("View", selection: $tab) {
+                Text("Summary").tag("Summary")
+                Text("History").tag("History")
+            }
+            .pickerStyle(.segmented)
+            .listRowBackground(Color.clear)
+            if tab == "Summary" { Section {
                 if let info = Catalog.exercises.first(where: { $0.name == name }) {
                     LabeledContent("Muscle", value: info.muscle)
                     LabeledContent("Equipment", value: info.equipment)
@@ -57,10 +64,10 @@ struct ExerciseDetailView: View {
                     if !custom.notes.isEmpty { Text(custom.notes) }
                 }
                 LabeledContent("Type", value: type.label)
-            }
+            } }
             if all.isEmpty {
                 ContentUnavailableView("No History Yet", systemImage: "chart.xyaxis.line")
-            } else {
+            } else if tab == "Summary" {
                 Section("Progress") {
                     Picker("Metric", selection: $metric) {
                         ForEach(metrics, id: \.self) { Text($0).tag($0) }
@@ -78,6 +85,7 @@ struct ExerciseDetailView: View {
                         LabeledContent(item, value: item == "Time" ? Int(best).clock : "\(best.clean) \(unit)")
                     }
                 }
+            } else {
                 Section("History") {
                     ForEach(all, id: \.workout.id) { item in
                         NavigationLink {
