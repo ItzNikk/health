@@ -75,6 +75,16 @@ targets:
       base:
         GENERATE_INFOPLIST_FILE: YES
         PRODUCT_BUNDLE_IDENTIFIER: com.pulsefit.tracker.tests
+  PulseFitUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: PulseFit
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.pulsefit.tracker.uitests
 schemes:
   PulseFit:
     build:
@@ -82,3 +92,10 @@ schemes:
         PulseFit: all
     test:
       targets: [PulseFitTests]
+  PulseFitUITests:
+    build:
+      targets:
+        PulseFit: all
+        PulseFitUITests: [test]
+    test:
+      targets: [PulseFitUITests]

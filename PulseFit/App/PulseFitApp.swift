@@ -58,6 +58,9 @@ struct RootView: View {
         }
         .animation(.smooth(duration: 0.25), value: unlocked)
         .task {
+            #if DEBUG
+            SimulatorSeed.seedIfRequested(context: context)
+            #endif
             if faceLock { await unlock() }
         }
         .onChange(of: phase) { _, newPhase in
