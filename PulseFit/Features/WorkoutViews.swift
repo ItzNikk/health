@@ -409,6 +409,54 @@ struct WorkoutsView: View {
     }
 }
 
+private struct ReorderRoutinesSheet: View {
+    @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
+    @Query(sort: [SortDescriptor(\Routine.order), SortDescriptor(\Routine.name)]) private var routines: [Routine]
+
+    var body: some View {
+        NavigationStack {
+            List {
+                ForEach(routines) { routine in
+                    HStack(spacing: 12) {
+                        IconTile(systemImage: "dumbbell.fill", color: CardPalette.indigo.tileColor, size: 28)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(routine.name).font(.rowTitle).foregroundStyle(Color.ink)
+                            Text("\(routine.exercises.count) exercises").font(.note).foregroundStyle(Color.inkSecondary)
+                        }
+                    }
+                }
+                .onMove(perform: move)
+            }
+            .environment(\.editMode, .constant(.active))
+            .scrollContentBackground(.hidden)
+            .pulseScreen()
+            .navigationTitle("Reorder Routines")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") {
+                        try? context.save()
+                        dismiss()
+                    }
+                    .fontWeight(.semibold)
+                }
+            }
+        }
+    }
+
+    private func move(from source: IndexSet, to destination: Int) {
+        var reordered = routines
+        reordered.move(fromOffsets: source, toOffset: destination)
+        for (index, routine) in reordered.enumerated() {
+            routine.order = index
+        }
+        try? context.save()
+    }
+}
+
+// MARK: - Workout History Row
+
 struct WorkoutRow: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let workout: Workout
