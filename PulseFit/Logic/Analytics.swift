@@ -105,8 +105,155 @@ enum Analytics {
         reps <= 0 ? 0 : reps == 1 ? kg : kg * (1 + Double(reps) / 30)
     }
 
+    /// Completed sets excluding warm-ups.
+    static func workingSets(_ sets: [SetLog]) -> [SetLog] {
+        sets.filter { $0.done && $0.type != .warmup }
+    }
+
+    /// Total load (kg * reps) across completed working sets, excluding warm-ups.
     static func volume(_ exercises: [ExerciseLog]) -> Double {
-        exercises.flatMap(\.sets).filter(\.done).reduce(0) { $0 + $1.kg * Double($1.reps) }
+        exercises.flatMap { workingSets($0.sets) }.reduce(0) { $0 + $1.kg * Double($1.reps) }
+    }
+
+    /// Number of completed working sets per muscle group over the last 7 days.
+    static func weeklyMuscleSets(_ workouts: [Workout], now: Date = .now) -> [(muscle: String, sets: Int)] {
+        let cutoff = now.addingTimeInterval(-7 * day)
+        var counts: [String: Int] = [:]
+        for workout in workouts where workout.date >= cutoff && workout.date <= now {
+            for exercise in workout.exercises {
+                let done = workingSets(exercise.sets).count
+                guard done > 0 else { continue }
+                counts[exercise.muscle, default: 0] += done
+            }
+        }
+        return counts
+            .map { (muscle: $0.key, sets: $0.value) }
+            .sorted { $0.sets == $1.sets ? $0.muscle < $1.muscle : $0.sets > $1.sets }
+    }
+
+    /// Best recorded weight and estimated 1RM per exercise across working sets.
+    static func personalRecords(_ workouts: [Workout]) -> [String: (bestWeight: Double, best1RM: Double)] {
+        var records: [String: (bestWeight: Double, best1RM: Double)] = [:]
+        for workout in workouts {
+            for exercise in workout.exercises {
+                let name = exercise.name
+                guard !name.isEmpty else { continue }
+                for set in workingSets(exercise.sets) where set.kg > 0 && set.reps > 0 {
+                    let est = oneRepMax(kg: set.kg, reps: set.reps)
+                    let current = records[name] ?? (bestWeight: 0, best1RM: 0)
+                    records[name] = (bestWeight: max(current.bestWeight, set.kg), best1RM: max(current.best1RM, est))
+                }
+            }
+        }
+        return records
+    }
+
+    /// True if this completed working set beats the best weight or estimated 1RM recorded in history.
+    static func isPR(set: SetLog, exerciseName: String, history: [Workout]) -> Bool {
+        guard set.done, set.type != .warmup, set.kg > 0, set.reps > 0, !exerciseName.isEmpty else { return false }
+        let target = exerciseName.lowercased()
+        var bestWeight = 0.0
+        var best1RM = 0.0
+        for workout in history {
+            for exercise in workout.exercises where exercise.name.lowercased() == target {
+                for s in workingSets(exercise.sets) where s.kg > 0 && s.reps > 0 {
+                    bestWeight = max(bestWeight, s.kg)
+                    best1RM = max(best1RM, oneRepMax(kg: s.kg, reps: s.reps))
+                }
+            }
+        }
+        let est = oneRepMax(kg: set.kg, reps: set.reps)
+        return set.kg > bestWeight + 0.001 || est > best1RM + 0.001
+    }
+
+    /// Readiness score (0–100) from real recovery signals, or nil when no usable data is present.
+    static func readinessScore(sleepHours: Double, restingHR: Double, baselineRHR: Double, hrvMs: Double) -> Int? {
+        var weightedSum = 0.0
+        var totalWeight = 0.0
+
+        if sleepHours > 0 {
+            let sleepScore = min(max((sleepHours - 3.0) / 5.0 * 100.0, 0.0), 100.0)
+            weightedSum += sleepScore * 0.45
+            totalWeight += 0.45
+        }
+
+        if restingHR > 0 && baselineRHR > 0 {
+            let delta = restingHR - baselineRHR
+            let rhrScore = min(max(85.0 - delta * 3.5, 0.0), 100.0)
+            weightedSum += rhrScore * 0.30
+            totalWeight += 0.30
+        }
+
+        if hrvMs > 0 {
+            let hrvScore = min(max((hrvMs / 70.0) * 85.0, 20.0), 100.0)
+            weightedSum += hrvScore * 0.25
+            totalWeight += 0.25
+        }
+
+        guard totalWeight > 0 else { return nil }
+        return Int(min(max((weightedSum / totalWeight).rounded(), 0), 100))
+    }
+
+    /// Workout counts per day arranged in `weeks` columns of 7 days (oldest week first, ending at the week of `now`).
+    static func consistencyGrid(dates: [Date], weeks: Int = 12, now: Date = .now, calendar: Calendar = .current) -> [[Int]] {
+        guard weeks > 0 else { return [] }
+        var countsByDay: [Date: Int] = [:]
+        for date in dates {
+            let start = calendar.startOfDay(for: date)
+            countsByDay[start, default: 0] += 1
+        }
+        let today = calendar.startOfDay(for: now)
+        let currentWeekStart = calendar.dateInterval(of: .weekOfYear, for: today)?.start ?? today
+        guard let gridStart = calendar.date(byAdding: .day, value: -(weeks - 1) * 7, to: currentWeekStart) else { return [] }
+
+        return (0..<weeks).map { week in
+            (0..<7).map { dayOffset in
+                guard let date = calendar.date(byAdding: .day, value: week * 7 + dayOffset, to: gridStart) else { return 0 }
+                return countsByDay[date, default: 0]
+            }
+        }
+    }
+
+    /// Best estimated 1RM per workout session for a given exercise, sorted chronologically.
+    static func oneRepMaxSeries(_ workouts: [Workout], exercise: String) -> [Point] {
+        let target = exercise.lowercased()
+        guard !target.isEmpty else { return [] }
+        return workouts
+            .sorted { $0.date < $1.date }
+            .compactMap { workout -> Point? in
+                let best = workout.exercises
+                    .filter { $0.name.lowercased() == target }
+                    .flatMap { workingSets($0.sets) }
+                    .filter { $0.kg > 0 && $0.reps > 0 }
+                    .map { oneRepMax(kg: $0.kg, reps: $0.reps) }
+                    .max()
+                guard let best, best > 0 else { return nil }
+                return Point(date: workout.date, value: best)
+            }
+    }
+
+    /// Weekly total working volume (kg * reps) over the trailing `weeks` weeks.
+    static func volumeSeries(_ workouts: [Workout], weeks: Int = 12, now: Date = .now) -> [Point] {
+        guard weeks > 0 else { return [] }
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: now)
+        let currentWeekStart = calendar.dateInterval(of: .weekOfYear, for: today)?.start ?? today
+        guard let start = calendar.date(byAdding: .day, value: -(weeks - 1) * 7, to: currentWeekStart) else { return [] }
+
+        var totals: [Date: Double] = [:]
+        for week in 0..<weeks {
+            if let bucketDate = calendar.date(byAdding: .day, value: week * 7, to: start) {
+                totals[bucketDate] = 0
+            }
+        }
+        for workout in workouts {
+            guard let weekStart = calendar.dateInterval(of: .weekOfYear, for: workout.date)?.start,
+                  totals[weekStart] != nil else { continue }
+            totals[weekStart, default: 0] += volume(workout.exercises)
+        }
+        return totals
+            .map { Point(date: $0.key, value: $0.value) }
+            .sorted { $0.date < $1.date }
     }
 
     static func overloadSuggestion(last: [SetLog]) -> String {

@@ -3,25 +3,105 @@ import Foundation
 struct ExerciseInfo: Identifiable, Hashable {
     let name: String
     let muscle: String
-    let atHome: Bool
+    let equipment: String
+    var atHome: Bool { equipment == "Bodyweight" }
     var id: String { name }
+
+    init(name: String, muscle: String, equipment: String = "Barbell") {
+        self.name = name
+        self.muscle = muscle
+        self.equipment = equipment
+    }
 }
 
 enum Catalog {
     static let muscles = ["Chest", "Back", "Legs", "Shoulders", "Arms", "Core", "Full body", "Cardio", "Other"]
+    static let equipments = ["Barbell", "Dumbbell", "Cable", "Machine", "Bodyweight", "Kettlebell"]
     static let kinds = ["Strength", "Home", "Running", "Cycling", "Cardio"]
     static let measurements = ["Height", "Waist", "Chest", "Hips", "Neck", "Left arm", "Right arm", "Forearms", "Thighs", "Calves", "Body fat", "Muscle mass"]
 
     static let exercises: [ExerciseInfo] = [
-        ("Bench press", "Chest", false), ("Incline dumbbell press", "Chest", false), ("Push-up", "Chest", true), ("Cable fly", "Chest", false),
-        ("Deadlift", "Back", false), ("Pull-up", "Back", true), ("Barbell row", "Back", false), ("Lat pulldown", "Back", false), ("Seated cable row", "Back", false),
-        ("Back squat", "Legs", false), ("Bodyweight squat", "Legs", true), ("Lunge", "Legs", true), ("Romanian deadlift", "Legs", false),
-        ("Leg press", "Legs", false), ("Glute bridge", "Legs", true), ("Calf raise", "Legs", true),
-        ("Overhead press", "Shoulders", false), ("Lateral raise", "Shoulders", false), ("Pike push-up", "Shoulders", true),
-        ("Biceps curl", "Arms", false), ("Triceps pushdown", "Arms", false), ("Dips", "Arms", true), ("Hammer curl", "Arms", false),
-        ("Plank (seconds as reps)", "Core", true), ("Crunch", "Core", true), ("Hanging leg raise", "Core", true),
-        ("Burpee", "Full body", true), ("Kettlebell swing", "Full body", false), ("Mountain climber", "Cardio", true), ("Jumping jack", "Cardio", true)
-    ].map { ExerciseInfo(name: $0.0, muscle: $0.1, atHome: $0.2) }
+        // Chest
+        ("Bench press", "Chest", "Barbell"),
+        ("Incline bench press", "Chest", "Barbell"),
+        ("Incline dumbbell press", "Chest", "Dumbbell"),
+        ("Dumbbell bench press", "Chest", "Dumbbell"),
+        ("Dumbbell fly", "Chest", "Dumbbell"),
+        ("Cable fly", "Chest", "Cable"),
+        ("Chest press machine", "Chest", "Machine"),
+        ("Pec deck", "Chest", "Machine"),
+        ("Push-up", "Chest", "Bodyweight"),
+        ("Chest dip", "Chest", "Bodyweight"),
+        // Back
+        ("Deadlift", "Back", "Barbell"),
+        ("Barbell row", "Back", "Barbell"),
+        ("T-bar row", "Back", "Barbell"),
+        ("Dumbbell row", "Back", "Dumbbell"),
+        ("Lat pulldown", "Back", "Cable"),
+        ("Seated cable row", "Back", "Cable"),
+        ("Straight-arm pulldown", "Back", "Cable"),
+        ("Assisted pull-up", "Back", "Machine"),
+        ("Pull-up", "Back", "Bodyweight"),
+        ("Chin-up", "Back", "Bodyweight"),
+        ("Back extension", "Back", "Bodyweight"),
+        // Legs
+        ("Back squat", "Legs", "Barbell"),
+        ("Front squat", "Legs", "Barbell"),
+        ("Romanian deadlift", "Legs", "Barbell"),
+        ("Hip thrust", "Legs", "Barbell"),
+        ("Bulgarian split squat", "Legs", "Dumbbell"),
+        ("Goblet squat", "Legs", "Dumbbell"),
+        ("Walking lunge", "Legs", "Dumbbell"),
+        ("Leg press", "Legs", "Machine"),
+        ("Leg extension", "Legs", "Machine"),
+        ("Lying leg curl", "Legs", "Machine"),
+        ("Seated leg curl", "Legs", "Machine"),
+        ("Hack squat", "Legs", "Machine"),
+        ("Bodyweight squat", "Legs", "Bodyweight"),
+        ("Lunge", "Legs", "Bodyweight"),
+        ("Glute bridge", "Legs", "Bodyweight"),
+        ("Calf raise", "Legs", "Bodyweight"),
+        ("Seated calf raise", "Legs", "Machine"),
+        // Shoulders
+        ("Overhead press", "Shoulders", "Barbell"),
+        ("Dumbbell shoulder press", "Shoulders", "Dumbbell"),
+        ("Lateral raise", "Shoulders", "Dumbbell"),
+        ("Rear delt fly", "Shoulders", "Dumbbell"),
+        ("Front raise", "Shoulders", "Dumbbell"),
+        ("Cable lateral raise", "Shoulders", "Cable"),
+        ("Face pull", "Shoulders", "Cable"),
+        ("Shoulder press machine", "Shoulders", "Machine"),
+        ("Pike push-up", "Shoulders", "Bodyweight"),
+        // Arms
+        ("Barbell curl", "Arms", "Barbell"),
+        ("EZ-bar curl", "Arms", "Barbell"),
+        ("Biceps curl", "Arms", "Dumbbell"),
+        ("Hammer curl", "Arms", "Dumbbell"),
+        ("Incline dumbbell curl", "Arms", "Dumbbell"),
+        ("Cable curl", "Arms", "Cable"),
+        ("Triceps pushdown", "Arms", "Cable"),
+        ("Overhead triceps extension", "Arms", "Cable"),
+        ("Skull crusher", "Arms", "Barbell"),
+        ("Dips", "Arms", "Bodyweight"),
+        // Core
+        ("Plank (seconds as reps)", "Core", "Bodyweight"),
+        ("Crunch", "Core", "Bodyweight"),
+        ("Hanging leg raise", "Core", "Bodyweight"),
+        ("Ab wheel rollout", "Core", "Bodyweight"),
+        ("Cable crunch", "Core", "Cable"),
+        ("Russian twist", "Core", "Bodyweight"),
+        // Full body & Cardio
+        ("Burpee", "Full body", "Bodyweight"),
+        ("Kettlebell swing", "Full body", "Kettlebell"),
+        ("Turkish get-up", "Full body", "Kettlebell"),
+        ("Farmer's carry", "Full body", "Dumbbell"),
+        ("Thruster", "Full body", "Barbell"),
+        ("Mountain climber", "Cardio", "Bodyweight"),
+        ("Jumping jack", "Cardio", "Bodyweight"),
+        ("Jump rope", "Cardio", "Bodyweight"),
+        ("Rowing machine", "Cardio", "Machine"),
+        ("Assault bike", "Cardio", "Machine")
+    ].map { ExerciseInfo(name: $0.0, muscle: $0.1, equipment: $0.2) }
 
     static func plan(_ names: [String]) -> [ExerciseLog] {
         names.compactMap { name in

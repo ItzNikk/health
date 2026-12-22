@@ -106,6 +106,11 @@ struct SettingsView: View {
                         settingsRow("Data Management", "externaldrive.fill", CardPalette.mint.tileColor)
                     }
                     NavigationLink {
+                        HevyImportView()
+                    } label: {
+                        settingsRow("Import Hevy CSV", "square.and.arrow.down.fill", CardPalette.indigo.tileColor)
+                    }
+                    NavigationLink {
                         WidgetsGuideView()
                     } label: {
                         settingsRow("Home & Lock Widgets", "square.grid.2x2.fill", CardPalette.coral.tileColor)
@@ -358,7 +363,7 @@ struct DataView: View {
 
     private func erase() {
         do {
-            for model in SchemaV1.models { try context.delete(model: model) }
+            for model in SchemaV2.models { try context.delete(model: model) }
             try context.save()
             Keychain.save("")
             HealthService.shared.cache = HealthExtrasCache()

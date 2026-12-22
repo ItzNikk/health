@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 /// Versioned JSON backup. Restore merges by record id and never deletes anything.
 struct BackupFile: Codable {
     var format = "pulsefit-backup"
-    var version = 1
+    var version = 2
     var created = Date.now
     var profile: ProfileDTO?
     var weights: [WeightDTO] = []
@@ -21,6 +21,7 @@ struct BackupFile: Codable {
     var messages: [MessageDTO] = []
     var reports: [ReportDTO] = []
     var health: [HealthDTO] = []
+    var customExercises: [CustomExerciseDTO] = []
 
     struct ProfileDTO: Codable {
         var name, sex, activity, focus, equipment, dashboard: String
@@ -32,10 +33,15 @@ struct BackupFile: Codable {
     struct WeightDTO: Codable { var id: UUID; var date: Date; var kg: Double; var note, externalID: String }
     struct MeasureDTO: Codable { var id: UUID; var date: Date; var type: String; var value: Double; var note, externalID: String }
     struct PhotoDTO: Codable { var id: UUID; var date: Date; var data: Data }
-    struct RoutineDTO: Codable { var id: UUID; var name: String; var exercises: [ExerciseLog] }
+    struct RoutineDTO: Codable {
+        var id: UUID; var name: String; var exercises: [ExerciseLog]
+        var order: Int?
+        var notes: String?
+    }
     struct WorkoutDTO: Codable {
         var id: UUID; var date: Date; var name, kind: String; var minutes, distance, calories: Double
         var notes: String; var exercises: [ExerciseLog]; var externalID: String
+        var source: String?
     }
     struct FoodDTO: Codable { var id: UUID; var date: Date; var meal, name: String; var kcal, protein, carbs, fat: Double }
     struct WaterDTO: Codable { var id: UUID; var date: Date; var ml: Double }
@@ -44,6 +50,32 @@ struct BackupFile: Codable {
     struct MessageDTO: Codable { var id, threadID: UUID; var date: Date; var isUser: Bool; var text, usage: String }
     struct ReportDTO: Codable { var id: UUID; var date: Date; var title, summary: String; var pdf: Data }
     struct HealthDTO: Codable { var date: Date; var values: [Double] }
+    struct CustomExerciseDTO: Codable {
+        var id: UUID; var name, muscle, equipment, notes: String; var isBodyweight: Bool; var created: Date
+    }
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        format = try c.decodeIfPresent(String.self, forKey: .format) ?? "pulsefit-backup"
+        version = try c.decodeIfPresent(Int.self, forKey: .version) ?? 1
+        created = try c.decodeIfPresent(Date.self, forKey: .created) ?? .now
+        profile = try c.decodeIfPresent(ProfileDTO.self, forKey: .profile)
+        weights = try c.decodeIfPresent([WeightDTO].self, forKey: .weights) ?? []
+        measurements = try c.decodeIfPresent([MeasureDTO].self, forKey: .measurements) ?? []
+        photos = try c.decodeIfPresent([PhotoDTO].self, forKey: .photos) ?? []
+        routines = try c.decodeIfPresent([RoutineDTO].self, forKey: .routines) ?? []
+        workouts = try c.decodeIfPresent([WorkoutDTO].self, forKey: .workouts) ?? []
+        food = try c.decodeIfPresent([FoodDTO].self, forKey: .food) ?? []
+        water = try c.decodeIfPresent([WaterDTO].self, forKey: .water) ?? []
+        goals = try c.decodeIfPresent([GoalDTO].self, forKey: .goals) ?? []
+        threads = try c.decodeIfPresent([ThreadDTO].self, forKey: .threads) ?? []
+        messages = try c.decodeIfPresent([MessageDTO].self, forKey: .messages) ?? []
+        reports = try c.decodeIfPresent([ReportDTO].self, forKey: .reports) ?? []
+        health = try c.decodeIfPresent([HealthDTO].self, forKey: .health) ?? []
+        customExercises = try c.decodeIfPresent([CustomExerciseDTO].self, forKey: .customExercises) ?? []
+    }
 }
 
 enum BackupError: LocalizedError {
@@ -68,9 +100,9 @@ enum Backup {
         f.weights = c.all(WeightEntry.self).map { .init(id: $0.id, date: $0.date, kg: $0.kg, note: $0.note, externalID: $0.externalID) }
         f.measurements = c.all(MeasurementEntry.self).map { .init(id: $0.id, date: $0.date, type: $0.type, value: $0.value, note: $0.note, externalID: $0.externalID) }
         f.photos = c.all(ProgressPhoto.self).map { .init(id: $0.id, date: $0.date, data: $0.data) }
-        f.routines = c.all(Routine.self).map { .init(id: $0.id, name: $0.name, exercises: $0.exercises) }
+        f.routines = c.all(Routine.self).map { .init(id: $0.id, name: $0.name, exercises: $0.exercises, order: $0.order, notes: $0.notes) }
         f.workouts = c.all(Workout.self).map { .init(id: $0.id, date: $0.date, name: $0.name, kind: $0.kind, minutes: $0.minutes, distance: $0.distanceKm,
-                                                     calories: $0.calories, notes: $0.notes, exercises: $0.exercises, externalID: $0.externalID) }
+                                                     calories: $0.calories, notes: $0.notes, exercises: $0.exercises, externalID: $0.externalID, source: $0.source) }
         f.food = c.all(FoodEntry.self).map { .init(id: $0.id, date: $0.date, meal: $0.meal, name: $0.name, kcal: $0.kcal, protein: $0.protein, carbs: $0.carbs, fat: $0.fat) }
         f.water = c.all(WaterEntry.self).map { .init(id: $0.id, date: $0.date, ml: $0.ml) }
         f.goals = c.all(Goal.self).map { .init(id: $0.id, title: $0.title, kind: $0.kind, target: $0.target, exercise: $0.exercise, created: $0.created, achieved: $0.achieved) }
@@ -78,6 +110,9 @@ enum Backup {
         f.messages = c.all(ChatMessage.self).map { .init(id: $0.id, threadID: $0.threadID, date: $0.date, isUser: $0.isUser, text: $0.text, usage: $0.usage) }
         f.reports = c.all(SavedReport.self).map { .init(id: $0.id, date: $0.date, title: $0.title, summary: $0.summary, pdf: $0.pdf) }
         f.health = c.all(HealthDay.self).map { .init(date: $0.date, values: [$0.steps, $0.distanceKm, $0.activeKcal, $0.restingKcal, $0.exerciseMin, $0.sleepHours, $0.heartRate, $0.restingHR]) }
+        f.customExercises = c.all(CustomExercise.self).map {
+            .init(id: $0.id, name: $0.name, muscle: $0.muscle, equipment: $0.equipment, notes: $0.notes, isBodyweight: $0.isBodyweight, created: $0.created)
+        }
         return f
     }
 
@@ -85,7 +120,7 @@ enum Backup {
         guard data.count < 500_000_000 else { throw BackupError.tooLarge }
         struct Header: Codable { var format: String; var version: Int }
         guard let header = try? JSONDecoder().decode(Header.self, from: data), header.format == "pulsefit-backup" else { throw BackupError.notABackup }
-        guard header.version <= 1 else { throw BackupError.newer }
+        guard header.version <= 2 else { throw BackupError.newer }
         do { return try JSONDecoder().decode(BackupFile.self, from: data) } catch { throw BackupError.notABackup }
     }
 
@@ -111,11 +146,13 @@ enum Backup {
         ids = Set(c.all(ProgressPhoto.self).map(\.id))
         for d in f.photos where ids.insert(d.id).inserted { let m = ProgressPhoto(date: d.date, data: d.data); m.id = d.id; insert(m) }
         ids = Set(c.all(Routine.self).map(\.id))
-        for d in f.routines where ids.insert(d.id).inserted { let m = Routine(name: d.name, exercises: d.exercises); m.id = d.id; insert(m) }
+        for d in f.routines where ids.insert(d.id).inserted {
+            let m = Routine(name: d.name, exercises: d.exercises, order: d.order ?? 0, notes: d.notes ?? ""); m.id = d.id; insert(m)
+        }
         ids = Set(c.all(Workout.self).map(\.id))
         for d in f.workouts where ids.insert(d.id).inserted {
             let m = Workout(date: d.date, name: d.name, kind: d.kind, minutes: d.minutes, distanceKm: d.distance, calories: d.calories,
-                            notes: d.notes, exercises: d.exercises, externalID: d.externalID); m.id = d.id; insert(m)
+                            notes: d.notes, exercises: d.exercises, externalID: d.externalID, source: d.source ?? "pulsefit"); m.id = d.id; insert(m)
         }
         ids = Set(c.all(FoodEntry.self).map(\.id))
         for d in f.food where ids.insert(d.id).inserted {
@@ -136,6 +173,12 @@ enum Backup {
         ids = Set(c.all(SavedReport.self).map(\.id))
         for d in f.reports where ids.insert(d.id).inserted {
             let m = SavedReport(title: d.title, summary: d.summary, pdf: d.pdf); m.id = d.id; m.date = d.date; insert(m)
+        }
+        ids = Set(c.all(CustomExercise.self).map(\.id))
+        for d in f.customExercises where ids.insert(d.id).inserted {
+            let m = CustomExercise(id: d.id, name: d.name, muscle: d.muscle, equipment: d.equipment,
+                                   notes: d.notes, isBodyweight: d.isBodyweight, created: d.created)
+            insert(m)
         }
         var days = Set(c.all(HealthDay.self).map(\.date))
         for d in f.health where d.values.count == 8 && days.insert(d.date).inserted {

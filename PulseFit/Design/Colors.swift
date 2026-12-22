@@ -27,14 +27,14 @@ extension Color {
         })
     }
 
-    // MARK: System-First Surface Roles
+    // MARK: Dark-First Surface Hierarchy
 
     /// Primary app canvas behind scrollable dashboard cards.
-    static let appCanvas = Color.adaptive(light: 0xF6F7FB, dark: 0x0B0C10)
+    static let appCanvas = Color.adaptive(light: 0xF5F6FA, dark: 0x090A0F)
     /// Neutral opaque card surface.
-    static let surface = Color.adaptive(light: 0xFFFFFF, dark: 0x171920)
-    /// Raised subtle surface for nested chips or coach bubbles.
-    static let elevatedSurface = Color.adaptive(light: 0xF0F2F7, dark: 0x222530)
+    static let surface = Color.adaptive(light: 0xFFFFFF, dark: 0x14161D)
+    /// Raised subtle surface for nested chips, cells, or coach bubbles.
+    static let elevatedSurface = Color.adaptive(light: 0xEEF0F6, dark: 0x1E212B)
     /// Text fields and inputs drawn on a surface.
     static let fieldFill = Color(uiColor: .tertiarySystemFill)
     /// High-contrast primary ink.
@@ -42,27 +42,27 @@ extension Color {
     /// High-contrast secondary ink.
     static let inkSecondary = Color(uiColor: .secondaryLabel)
     /// User's own action fills (Send button inside glass composer).
-    static let ownContent = Color.adaptive(light: 0x12151C, dark: 0xF4F5F8)
+    static let ownContent = Color.adaptive(light: 0x111319, dark: 0xF3F4F8)
     /// Foreground drawn on top of `ownContent`.
-    static let onOwnContent = Color.adaptive(light: 0xFFFFFF, dark: 0x12151C)
+    static let onOwnContent = Color.adaptive(light: 0xFFFFFF, dark: 0x090A0F)
     /// Near-black square behind tinted icon tiles.
-    static let iconTile = Color(white: 0.1)
+    static let iconTile = Color(hex: 0x181B24)
     /// Crisp hairline border around tinted icon tiles.
-    static let iconTileBorder = Color.white.opacity(0.14)
+    static let iconTileBorder = Color.white.opacity(0.12)
     /// Subtle opaque border around cards for crisp separation in both appearances and Increase Contrast.
-    static let cardBorder = Color.adaptive(light: 0xE2E5EE, dark: 0x2A2E3B)
+    static let cardBorder = Color.adaptive(light: 0xE1E4EE, dark: 0x282C3A)
 
-    // MARK: Status Roles (WCAG AA ≥ 4.5:1 text contrast on light & dark surfaces)
+    // MARK: Status & Semantic Roles (WCAG AA ≥ 4.5:1 contrast on light & dark surfaces)
 
-    static let success = Color.adaptive(light: 0x0C6E43, dark: 0x4BE3A3)
-    static let warning = Color.adaptive(light: 0xA84400, dark: 0xFFA252)
-    static let info = Color.adaptive(light: 0x0B569E, dark: 0x6BBFFF)
-    static let critical = Color.adaptive(light: 0xB4232E, dark: 0xFF6B78)
-    static let healthAccent = Color.adaptive(light: 0xC41E4A, dark: 0xFF5C87)
-    static let streakAccent = Color.adaptive(light: 0xB54708, dark: 0xFF9F43)
-    static let sleepAccent = Color.adaptive(light: 0x5B3AA6, dark: 0xB89BFF)
-    static let hydrationAccent = Color.adaptive(light: 0x0369A1, dark: 0x5AC8FA)
-    static let strengthAccent = Color.adaptive(light: 0x0F766E, dark: 0x5EEAD4)
+    static let success = Color.adaptive(light: 0x047857, dark: 0x34D399)
+    static let warning = Color.adaptive(light: 0xC2410C, dark: 0xFF7A45)
+    static let info = Color.adaptive(light: 0x0369A1, dark: 0x38BDF8)
+    static let critical = Color.adaptive(light: 0xBE123C, dark: 0xFB7185)
+    static let healthAccent = Color.adaptive(light: 0xBE123C, dark: 0xFB7185)
+    static let streakAccent = Color.adaptive(light: 0xC2410C, dark: 0xFF7A45)
+    static let sleepAccent = Color.adaptive(light: 0x4F46E5, dark: 0x818CF8)
+    static let hydrationAccent = Color.adaptive(light: 0x0369A1, dark: 0x38BDF8)
+    static let strengthAccent = Color.adaptive(light: 0x047857, dark: 0x34D399)
     static let nutritionAccent = Color.adaptive(light: 0xB45309, dark: 0xFBBF24)
 }
 
@@ -86,29 +86,29 @@ enum AccentChoice: String, CaseIterable, Identifiable {
     /// Light-mode variants are darkened to meet WCAG AA contrast on white.
     var color: Color {
         switch self {
-        case .coral: .adaptive(light: 0xC2410C, dark: 0xFF8A4C)
+        case .coral: .adaptive(light: 0xC2410C, dark: 0xFF7A45)
         case .emerald: .adaptive(light: 0x047857, dark: 0x34D399)
-        case .indigo: .adaptive(light: 0x4F46E5, dark: 0x99A0FF)
-        case .ocean: .adaptive(light: 0x0369A1, dark: 0x5AC8FA)
-        case .berry: .adaptive(light: 0xBE185D, dark: 0xFF7AB8)
+        case .indigo: .adaptive(light: 0x4F46E5, dark: 0x818CF8)
+        case .ocean: .adaptive(light: 0x0369A1, dark: 0x38BDF8)
+        case .berry: .adaptive(light: 0xBE123C, dark: 0xFB7185)
         }
     }
 
     var secondary: Color {
         switch self {
         case .coral: .adaptive(light: 0xEA580C, dark: 0xFBBF24)
-        case .emerald: .adaptive(light: 0x0D9488, dark: 0x5EEAD4)
-        case .indigo: .adaptive(light: 0x7C3AED, dark: 0xC4B5FD)
+        case .emerald: .adaptive(light: 0x0D9488, dark: 0x6EE7B7)
+        case .indigo: .adaptive(light: 0x6366F1, dark: 0xA5B4FC)
         case .ocean: .adaptive(light: 0x0284C7, dark: 0x7DD3FC)
-        case .berry: .adaptive(light: 0xDB2777, dark: 0xF472B6)
+        case .berry: .adaptive(light: 0xE11D48, dark: 0xFDA4AF)
         }
     }
 }
 
-// MARK: - Vibrant Opaque Card Palettes
+// MARK: - Refined Opaque Card Palettes
 
-/// Curated opaque colorful card styles that stay legible (≥ 4.5:1 text contrast) in Light and Dark Mode.
-/// Content cards stay solid so Liquid Glass bars floating above them have rich color to refract.
+/// Curated opaque card styles grounded on the dark-first surface hierarchy (#14161D -> #1E212B)
+/// with subtle tonal tints and vibrant accents that stay crisp in Light and Dark Mode.
 enum CardPalette: String, CaseIterable, Identifiable {
     case neutral, sunset, ocean, mint, berry, lavender, solar, coral, health, indigo
 
@@ -117,30 +117,30 @@ enum CardPalette: String, CaseIterable, Identifiable {
     var startColor: Color {
         switch self {
         case .neutral: .surface
-        case .sunset: .adaptive(light: 0xFFF0E3, dark: 0x2B1B12)
-        case .ocean: .adaptive(light: 0xE3F4FF, dark: 0x102436)
-        case .mint: .adaptive(light: 0xE2FAF0, dark: 0x102A22)
-        case .berry: .adaptive(light: 0xFFE6F1, dark: 0x2D1624)
-        case .lavender: .adaptive(light: 0xEFEAFF, dark: 0x211A36)
-        case .solar: .adaptive(light: 0xFFF7D6, dark: 0x2D2610)
-        case .coral: .adaptive(light: 0xFFEAE5, dark: 0x2E1917)
-        case .health: .adaptive(light: 0xFFE6EC, dark: 0x2E151E)
-        case .indigo: .adaptive(light: 0xE8EEFF, dark: 0x171F38)
+        case .sunset: .adaptive(light: 0xFFF3EB, dark: 0x17161B)
+        case .ocean: .adaptive(light: 0xEAF6FF, dark: 0x121822)
+        case .mint: .adaptive(light: 0xE8FBF4, dark: 0x111A1B)
+        case .berry: .adaptive(light: 0xFFECF1, dark: 0x1B141B)
+        case .lavender: .adaptive(light: 0xF0EEFF, dark: 0x161623)
+        case .solar: .adaptive(light: 0xFFF8E1, dark: 0x1A1814)
+        case .coral: .adaptive(light: 0xFFEEEA, dark: 0x1B1517)
+        case .health: .adaptive(light: 0xFFEBEF, dark: 0x1B1419)
+        case .indigo: .adaptive(light: 0xECEFFF, dark: 0x151724)
         }
     }
 
     var endColor: Color {
         switch self {
         case .neutral: .surface
-        case .sunset: .adaptive(light: 0xFFD9BE, dark: 0x3D2315)
-        case .ocean: .adaptive(light: 0xC6E8FF, dark: 0x15334C)
-        case .mint: .adaptive(light: 0xC2F2DE, dark: 0x143A2E)
-        case .berry: .adaptive(light: 0xFFC7DF, dark: 0x3E1C31)
-        case .lavender: .adaptive(light: 0xDDD0FF, dark: 0x2F2250)
-        case .solar: .adaptive(light: 0xFFEBA1, dark: 0x3F3312)
-        case .coral: .adaptive(light: 0xFFD1C6, dark: 0x41211E)
-        case .health: .adaptive(light: 0xFFC8D6, dark: 0x411B29)
-        case .indigo: .adaptive(light: 0xCFE0FF, dark: 0x1F2B4F)
+        case .sunset: .adaptive(light: 0xFFE3CF, dark: 0x221A18)
+        case .ocean: .adaptive(light: 0xD2EEFF, dark: 0x162231)
+        case .mint: .adaptive(light: 0xCEF5E6, dark: 0x142423)
+        case .berry: .adaptive(light: 0xFFD4E0, dark: 0x261722)
+        case .lavender: .adaptive(light: 0xDFDBFF, dark: 0x1E1E32)
+        case .solar: .adaptive(light: 0xFFEFBD, dark: 0x252116)
+        case .coral: .adaptive(light: 0xFFD9CF, dark: 0x261A1B)
+        case .health: .adaptive(light: 0xFFD2DB, dark: 0x271720)
+        case .indigo: .adaptive(light: 0xD8DEFF, dark: 0x1C2034)
         }
     }
 
@@ -148,15 +148,15 @@ enum CardPalette: String, CaseIterable, Identifiable {
     var accent: Color {
         switch self {
         case .neutral: .accentColor
-        case .sunset: .adaptive(light: 0xA83800, dark: 0xFF9F5A)
-        case .ocean: .adaptive(light: 0x03598C, dark: 0x5CC8FF)
-        case .mint: .adaptive(light: 0x086B49, dark: 0x49E3AB)
-        case .berry: .adaptive(light: 0x9E1653, dark: 0xFF7EB8)
-        case .lavender: .adaptive(light: 0x5B3AA6, dark: 0xBCA3FF)
-        case .solar: .adaptive(light: 0x8F5300, dark: 0xFFD15C)
-        case .coral: .adaptive(light: 0xA82E1B, dark: 0xFF8C75)
-        case .health: .adaptive(light: 0xB31942, dark: 0xFF6B93)
-        case .indigo: .adaptive(light: 0x3730A3, dark: 0x9AA5FF)
+        case .sunset: .adaptive(light: 0xB43D06, dark: 0xFF7A45)
+        case .ocean: .adaptive(light: 0x035E93, dark: 0x38BDF8)
+        case .mint: .adaptive(light: 0x047857, dark: 0x34D399)
+        case .berry: .adaptive(light: 0xAE1448, dark: 0xFB7185)
+        case .lavender: .adaptive(light: 0x4F46E5, dark: 0x818CF8)
+        case .solar: .adaptive(light: 0x9A5B00, dark: 0xFBBF24)
+        case .coral: .adaptive(light: 0xB43218, dark: 0xFF7A45)
+        case .health: .adaptive(light: 0xBE123C, dark: 0xFB7185)
+        case .indigo: .adaptive(light: 0x4338CA, dark: 0x818CF8)
         }
     }
 
@@ -164,22 +164,22 @@ enum CardPalette: String, CaseIterable, Identifiable {
     var tileColor: Color {
         switch self {
         case .neutral: .accentColor
-        case .sunset: Color(hex: 0xF26419)
-        case .ocean: Color(hex: 0x0284C7)
-        case .mint: Color(hex: 0x059669)
-        case .berry: Color(hex: 0xDB2777)
-        case .lavender: Color(hex: 0x7C3AED)
-        case .solar: Color(hex: 0xD97706)
-        case .coral: Color(hex: 0xE14B32)
-        case .health: Color(hex: 0xE11D48)
-        case .indigo: Color(hex: 0x4F46E5)
+        case .sunset: Color(hex: 0xFF7A45)
+        case .ocean: Color(hex: 0x38BDF8)
+        case .mint: Color(hex: 0x34D399)
+        case .berry: Color(hex: 0xFB7185)
+        case .lavender: Color(hex: 0x818CF8)
+        case .solar: Color(hex: 0xFBBF24)
+        case .coral: Color(hex: 0xFF7A45)
+        case .health: Color(hex: 0xFB7185)
+        case .indigo: Color(hex: 0x818CF8)
         }
     }
 
     var strokeColor: Color {
         switch self {
         case .neutral: .cardBorder
-        default: accent.opacity(0.20)
+        default: .adaptive(light: 0xD8DCE8, dark: 0x282C3A)
         }
     }
 
@@ -226,24 +226,24 @@ enum TimeMood: String, CaseIterable {
     /// Deep saturated gradient stops guaranteeing crisp white text contrast in Light and Dark Mode.
     var heroColors: [Color] {
         switch self {
-        case .dawn: [Color(hex: 0xC83E6B), Color(hex: 0xE86A33), Color(hex: 0xD98A16)]
-        case .morning: [Color(hex: 0x0369A1), Color(hex: 0x0D9488), Color(hex: 0x15803D)]
-        case .midday: [Color(hex: 0x2563EB), Color(hex: 0x4F46E5), Color(hex: 0x7C3AED)]
-        case .golden: [Color(hex: 0xBE185D), Color(hex: 0xD9480F), Color(hex: 0xC2410C)]
-        case .evening: [Color(hex: 0x4C1D95), Color(hex: 0x6D28D9), Color(hex: 0xBE185D)]
-        case .night: [Color(hex: 0x1E1B4B), Color(hex: 0x312E81), Color(hex: 0x0F4C81)]
+        case .dawn: [Color(hex: 0x9F1239), Color(hex: 0xC2410C), Color(hex: 0xB45309)]
+        case .morning: [Color(hex: 0x075985), Color(hex: 0x0F766E), Color(hex: 0x047857)]
+        case .midday: [Color(hex: 0x1D4ED8), Color(hex: 0x4338CA), Color(hex: 0x6D28D9)]
+        case .golden: [Color(hex: 0x9F1239), Color(hex: 0xC2410C), Color(hex: 0x9A3412)]
+        case .evening: [Color(hex: 0x312E81), Color(hex: 0x4338CA), Color(hex: 0x831843)]
+        case .night: [Color(hex: 0x0F172A), Color(hex: 0x1E1B4B), Color(hex: 0x1E293B)]
         }
     }
 
-    /// Soft radial washes painted behind dashboard scrolls (disabled for Reduce Transparency).
+    /// Subtle radial washes painted behind dashboard scrolls (disabled for Reduce Transparency).
     var canvasWashes: [Color] {
         switch self {
-        case .dawn: [Color(hex: 0xFF8A80), Color(hex: 0xFFD180), Color(hex: 0xCE93D8)]
-        case .morning: [Color(hex: 0x7DD3FC), Color(hex: 0x6EE7B7), Color(hex: 0xFDE68A)]
-        case .midday: [Color(hex: 0x93C5FD), Color(hex: 0xC4B5FD), Color(hex: 0x6EE7B7)]
-        case .golden: [Color(hex: 0xFDBA74), Color(hex: 0xF9A8D4), Color(hex: 0xFDE047)]
-        case .evening: [Color(hex: 0xC4B5FD), Color(hex: 0xF9A8D4), Color(hex: 0x93C5FD)]
-        case .night: [Color(hex: 0x818CF8), Color(hex: 0x38BDF8), Color(hex: 0xC084FC)]
+        case .dawn: [Color(hex: 0xFF7A45), Color(hex: 0xFB7185), Color(hex: 0xFBBF24)]
+        case .morning: [Color(hex: 0x38BDF8), Color(hex: 0x34D399), Color(hex: 0x818CF8)]
+        case .midday: [Color(hex: 0x38BDF8), Color(hex: 0x818CF8), Color(hex: 0x34D399)]
+        case .golden: [Color(hex: 0xFF7A45), Color(hex: 0xFB7185), Color(hex: 0xFBBF24)]
+        case .evening: [Color(hex: 0x818CF8), Color(hex: 0xFB7185), Color(hex: 0x38BDF8)]
+        case .night: [Color(hex: 0x818CF8), Color(hex: 0x38BDF8), Color(hex: 0x34D399)]
         }
     }
 }

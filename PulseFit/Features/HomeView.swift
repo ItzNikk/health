@@ -72,27 +72,39 @@ struct HomeView: View {
         (profile?.dashboard ?? "").split(separator: ",").compactMap { DashboardSection(rawValue: String($0)) }
     }
 
+    private var baselineRestingHR: Double {
+        let cutoff = Date.now.addingTimeInterval(-30 * Analytics.day)
+        let prior = healthDays
+            .filter { $0.date >= cutoff && !Calendar.current.isDateInToday($0.date) && $0.restingHR > 0 }
+            .map(\.restingHR)
+        if !prior.isEmpty { return Analytics.average(prior) }
+        let any = healthDays.filter { $0.restingHR > 0 }.map(\.restingHR)
+        return Analytics.average(any)
+    }
+
+    private var readinessScore: Int? {
+        Analytics.readinessScore(
+            sleepHours: todayHealth?.sleepHours ?? 0,
+            restingHR: todayHealth?.restingHR ?? 0,
+            baselineRHR: baselineRestingHR,
+            hrvMs: health.todayExtras.hrvMs
+        )
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
                 LazyVStack(spacing: 16) {
-                    GreetingHeroCard(
-                        name: profile?.name ?? "",
-                        streak: streakDays,
-                        steps: todayHealth?.steps ?? 0,
-                        stepGoal: profile?.stepGoal ?? 8000,
-                        sleepHours: todayHealth?.sleepHours ?? 0,
-                        healthSynced: health.enabled && health.lastSync != nil
-                    )
-                    .staggeredAppear(index: 0)
-
-                    quickActions
-                        .staggeredAppear(index: 1)
+                    weekStrip
+                        .staggeredAppear(index: 0)
 
                     heroRings
+                        .staggeredAppear(index: 1)
+
+                    readinessGrid
                         .staggeredAppear(index: 2)
 
-                    appleHealthCard
+                    quickActions
                         .staggeredAppear(index: 3)
 
                     ForEach(Array(sections.enumerated()), id: \.element.id) { index, kind in
@@ -100,8 +112,11 @@ struct HomeView: View {
                             .staggeredAppear(index: index + 4)
                     }
 
-                    linksCard
+                    appleHealthCard
                         .staggeredAppear(index: sections.count + 4)
+
+                    linksCard
+                        .staggeredAppear(index: sections.count + 5)
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
@@ -110,8 +125,8 @@ struct HomeView: View {
                 .frame(maxWidth: .infinity)
             }
             .pulseScreen()
-            .navigationTitle("PulseFit")
-            .navigationBarTitleDisplayMode(.inline)
+            .navigationTitle("Today")
+            .navigationBarTitleDisplayMode(.large)
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Button("Customize Dashboard", systemImage: "slider.horizontal.3") { sheet = .customize }
@@ -124,7 +139,8 @@ struct HomeView: View {
                         .padding(.horizontal, 14)
                         .padding(.vertical, 8)
                         .background(Color.surface, in: .capsule)
-                        .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
+                        .overlay(Capsule().strokeBorder(Color.cardBorder, lineWidth: 1))
+                        .shadow(color: .black.opacity(0.24), radius: 12, y: 4)
                         .padding(.top, 8)
                         .transition(.move(edge: .top).combined(with: .opacity))
                 }
@@ -141,7 +157,306 @@ struct HomeView: View {
         }
     }
 
-    // MARK: - Quick Actions (Liquid Glass Navigation/Control Layer)
+    // MARK: - 7-Day Week Strip
+
+    private var weekStrip: some View {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: .now)
+        let workoutDays = Set(workouts.map { calendar.startOfDay(for: $0.date) })
+        let days = (0..<7).compactMap { offset in
+            calendar.date(byAdding: .day, value: offset - 6, to: today)
+        }
+        let target = max(profile?.workoutsPerWeek ?? 3, 1)
+
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(Date.now.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
+                    .font(.metricCaption)
+                    .foregroundStyle(Color.inkSecondary)
+                Spacer()
+                if streakDays > 0 {
+                    StatusPill(text: "\(streakDays)d streak", symbol: "flame.fill", color: .warning)
+                } else {
+                    Text("\(weekWorkouts.count)/\(target) this week")
+                        .font(.metricCaption)
+                        .foregroundStyle(Color.inkSecondary)
+                        .monospacedDigit()
+                }
+            }
+
+            HStack(spacing: 6) {
+                ForEach(days, id: \.self) { day in
+                    let isToday = calendar.isDateInToday(day)
+                    let trained = workoutDays.contains(day)
+                    let weekday = day.formatted(.dateTime.weekday(.narrow))
+                    let dayNumber = calendar.component(.day, from: day)
+
+                    VStack(spacing: 6) {
+                        Text(weekday)
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(isToday ? Color.success : Color.inkSecondary)
+
+                        Text("\(dayNumber)")
+                            .font(.subheadline.weight(isToday ? .bold : .semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(isToday ? Color.onOwnContent : Color.ink)
+                            .frame(width: 34, height: 34)
+                            .background(
+                                Circle()
+                                    .fill(isToday ? Color.ownContent : (trained ? Color.success.opacity(0.16) : Color.elevatedSurface))
+                            )
+                            .overlay(
+                                Circle()
+                                    .strokeBorder(trained && !isToday ? Color.success.opacity(0.55) : Color.clear, lineWidth: 1)
+                            )
+
+                        Circle()
+                            .fill(trained ? Color.success : Color.cardBorder.opacity(0.5))
+                            .frame(width: 5, height: 5)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("\(day.formatted(date: .complete, time: .omitted)), \(trained ? "workout logged" : "no workout")")
+                }
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 14)
+        .background(Color.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Color.cardBorder, lineWidth: 1))
+    }
+
+    // MARK: - Hero Activity Rings (Steps, Calories, Protein)
+
+    private var heroRings: some View {
+        let steps = todayHealth?.steps ?? 0
+        let stepGoal = profile?.stepGoal ?? 0
+        let kcalGoal = profile?.calorieGoal ?? 0
+        let proteinGoal = profile?.proteinGoal ?? 0
+
+        return VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Daily Activity")
+                        .font(.sectionTitle)
+                        .foregroundStyle(Color.ink)
+                    Text("Steps, calories, and protein")
+                        .font(.note)
+                        .foregroundStyle(Color.inkSecondary)
+                }
+                Spacer(minLength: 4)
+                if health.enabled && health.lastSync != nil {
+                    StatusPill(text: "Live", symbol: "heart.fill", color: .success)
+                }
+            }
+
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(spacing: 14) {
+                    ringRow("Steps", steps, stepGoal, "figure.walk", .success, Color(hex: 0x6EE7B7), unit: "")
+                    ringRow("Calories", todayKcal, kcalGoal, "flame.fill", .warning, Color(hex: 0xFBBF24), unit: "kcal")
+                    ringRow("Protein", todayProtein, proteinGoal, "fish.fill", .sleepAccent, Color(hex: 0xA5B4FC), unit: "g")
+                }
+            } else {
+                HStack(spacing: 12) {
+                    ringColumn("Steps", steps, stepGoal, "figure.walk", .success, Color(hex: 0x6EE7B7), suffix: "")
+                    ringColumn("Calories", todayKcal, kcalGoal, "flame.fill", .warning, Color(hex: 0xFBBF24), suffix: "kcal")
+                    ringColumn("Protein", todayProtein, proteinGoal, "fish.fill", .sleepAccent, Color(hex: 0xA5B4FC), suffix: "g")
+                }
+            }
+        }
+        .padding(18)
+        .background(
+            LinearGradient(
+                colors: [Color.surface, Color.elevatedSurface.opacity(0.65)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            ),
+            in: RoundedRectangle(cornerRadius: 24, style: .continuous)
+        )
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Color.cardBorder, lineWidth: 1))
+    }
+
+    private func ringColumn(
+        _ title: String,
+        _ value: Double,
+        _ goal: Double,
+        _ symbol: String,
+        _ color: Color,
+        _ secondary: Color,
+        suffix: String
+    ) -> some View {
+        VStack(spacing: 8) {
+            AnimatedRing(
+                progress: goal > 0 ? value / goal : 0,
+                color: color,
+                secondaryColor: secondary,
+                lineWidth: 9,
+                symbol: symbol
+            )
+            Text(title)
+                .font(.metricCaption)
+                .foregroundStyle(Color.ink)
+            Text(value > 0 ? "\(value.clean)\(suffix.isEmpty ? "" : " \(suffix)")" : "—")
+                .font(.rowDetail)
+                .foregroundStyle(Color.ink)
+                .contentTransition(.numericText())
+            Text(goal > 0 ? "of \(goal.clean)" : "No goal")
+                .font(.caption2)
+                .foregroundStyle(Color.inkSecondary)
+                .monospacedDigit()
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+        .accessibilityValue("\(value.clean) of \(goal.clean)\(suffix.isEmpty ? "" : " \(suffix)")")
+    }
+
+    private func ringRow(
+        _ title: String,
+        _ value: Double,
+        _ goal: Double,
+        _ symbol: String,
+        _ color: Color,
+        _ secondary: Color,
+        unit: String
+    ) -> some View {
+        HStack(spacing: 14) {
+            AnimatedRing(progress: goal > 0 ? value / goal : 0, color: color, secondaryColor: secondary, lineWidth: 8, symbol: symbol)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.rowTitle).foregroundStyle(Color.ink)
+                Text("\(value > 0 ? value.clean : "—") / \(goal > 0 ? goal.clean : "—")\(unit.isEmpty ? "" : " \(unit)")")
+                    .font(.rowDetail)
+                    .foregroundStyle(Color.inkSecondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    // MARK: - Readiness & Recovery 2×2 Grid
+
+    private var readinessGrid: some View {
+        let extras = health.todayExtras
+        let cols = dynamicTypeSize.isAccessibilitySize ? 1 : 2
+        let sleep = todayHealth?.sleepHours ?? 0
+        let rhr = todayHealth?.restingHR ?? 0
+        let activeEnergy = todayHealth?.activeKcal ?? 0
+
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Readiness & Recovery")
+                    .font(.sectionLabel)
+                    .foregroundStyle(Color.inkSecondary)
+                Spacer()
+                if readinessScore == nil {
+                    NavigationLink { HealthHubView() } label: {
+                        Text("Connect Health")
+                            .font(.metricCaption)
+                            .foregroundStyle(Color.info)
+                    }
+                }
+            }
+            .padding(.horizontal, 2)
+
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: cols), spacing: 12) {
+                readinessTile(
+                    title: "Readiness",
+                    value: readinessScore.map { "\($0)" } ?? "—",
+                    subtitle: readinessScore.map(readinessLabel) ?? "Connect Health",
+                    symbol: "bolt.heart.fill",
+                    accent: readinessAccent(readinessScore),
+                    isEmptyLink: readinessScore == nil
+                )
+                readinessTile(
+                    title: "Sleep",
+                    value: sleep > 0 ? "\(sleep.clean) h" : "—",
+                    subtitle: sleep > 0 ? "Night ending today" : "No sleep logged",
+                    symbol: "bed.double.fill",
+                    accent: .sleepAccent
+                )
+                readinessTile(
+                    title: "Resting HR",
+                    value: rhr > 0 ? "\(rhr.clean) bpm" : "—",
+                    subtitle: extras.hrvMs > 0 ? "HRV \(extras.hrvMs.clean) ms" : (rhr > 0 ? "From Apple Health" : "No HR data"),
+                    symbol: "waveform.path.ecg",
+                    accent: .healthAccent
+                )
+                readinessTile(
+                    title: "Energy",
+                    value: activeEnergy > 0 ? "\(activeEnergy.clean) kcal" : "—",
+                    subtitle: activeEnergy > 0 ? "Active today" : "No active kcal",
+                    symbol: "flame.fill",
+                    accent: .warning
+                )
+            }
+        }
+    }
+
+    private func readinessLabel(_ score: Int) -> String {
+        switch score {
+        case 80...: "Primed to push"
+        case 60..<80: "Ready to train"
+        default: "Take it lighter"
+        }
+    }
+
+    private func readinessAccent(_ score: Int?) -> Color {
+        guard let score else { return .inkSecondary }
+        switch score {
+        case 80...: return .success
+        case 60..<80: return .info
+        default: return .warning
+        }
+    }
+
+    @ViewBuilder
+    private func readinessTile(
+        title: String,
+        value: String,
+        subtitle: String,
+        symbol: String,
+        accent: Color,
+        isEmptyLink: Bool = false
+    ) -> some View {
+        let tileContent = VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: symbol)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(accent)
+                    .frame(width: 28, height: 28)
+                    .background(accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .accessibilityHidden(true)
+                Text(title)
+                    .font(.metricCaption)
+                    .foregroundStyle(Color.inkSecondary)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+
+            Text(value)
+                .font(.statNumber)
+                .foregroundStyle(value == "—" ? Color.inkSecondary : Color.ink)
+                .contentTransition(.numericText())
+
+            Text(subtitle)
+                .font(.note)
+                .foregroundStyle(isEmptyLink ? Color.info : Color.inkSecondary)
+                .lineLimit(1)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Color.cardBorder, lineWidth: 1))
+
+        if isEmptyLink {
+            NavigationLink { HealthHubView() } label: { tileContent }
+                .buttonStyle(.plain)
+        } else {
+            tileContent
+                .accessibilityElement(children: .combine)
+        }
+    }
+
+    // MARK: - Quick Actions (Liquid Glass Control Layer)
 
     private var quickActions: some View {
         ScrollView(.horizontal) {
@@ -169,68 +484,6 @@ struct HomeView: View {
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 
-    // MARK: - Hero Goal Rings
-
-    private var heroRings: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            AdaptiveStack(alignment: .leading, spacing: 8) {
-                Text("Today's Goals")
-                    .font(.sectionTitle)
-                    .foregroundStyle(Color.ink)
-                Spacer(minLength: 4)
-                Text("Steps, protein, and calories")
-                    .font(.note)
-                    .foregroundStyle(Color.inkSecondary)
-            }
-
-            if dynamicTypeSize.isAccessibilitySize {
-                VStack(spacing: 14) {
-                    ringRow("Steps", todayHealth?.steps ?? 0, profile?.stepGoal ?? 0, "figure.walk", CardPalette.mint.tileColor, Color(hex: 0x22C55E), unit: "")
-                    ringRow("Protein", todayProtein, profile?.proteinGoal ?? 0, "fish.fill", CardPalette.indigo.tileColor, Color(hex: 0x818CF8), unit: "g")
-                    ringRow("Calories", todayKcal, profile?.calorieGoal ?? 0, "flame.fill", CardPalette.sunset.tileColor, Color(hex: 0xFBBF24), unit: "kcal")
-                }
-            } else {
-                HStack(spacing: 12) {
-                    ringColumn("Steps", todayHealth?.steps ?? 0, profile?.stepGoal ?? 0, "figure.walk", CardPalette.mint.tileColor, Color(hex: 0x22C55E))
-                    ringColumn("Protein", todayProtein, profile?.proteinGoal ?? 0, "fish.fill", CardPalette.indigo.tileColor, Color(hex: 0x818CF8))
-                    ringColumn("Calories", todayKcal, profile?.calorieGoal ?? 0, "flame.fill", CardPalette.sunset.tileColor, Color(hex: 0xFBBF24))
-                }
-            }
-        }
-        .colorfulCard(.neutral)
-    }
-
-    private func ringColumn(_ title: String, _ value: Double, _ goal: Double, _ symbol: String, _ color: Color, _ secondary: Color) -> some View {
-        VStack(spacing: 8) {
-            AnimatedRing(progress: goal > 0 ? value / goal : 0, color: color, secondaryColor: secondary, symbol: symbol)
-            Text(title)
-                .font(.metricCaption)
-                .foregroundStyle(Color.ink)
-            Text(value > 0 ? value.clean : "0")
-                .font(.note)
-                .foregroundStyle(Color.inkSecondary)
-                .monospacedDigit()
-                .contentTransition(.numericText())
-        }
-        .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .combine)
-        .accessibilityValue("\(value.clean) of \(goal.clean)")
-    }
-
-    private func ringRow(_ title: String, _ value: Double, _ goal: Double, _ symbol: String, _ color: Color, _ secondary: Color, unit: String) -> some View {
-        HStack(spacing: 14) {
-            AnimatedRing(progress: goal > 0 ? value / goal : 0, color: color, secondaryColor: secondary, lineWidth: 8, symbol: symbol)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.rowTitle).foregroundStyle(Color.ink)
-                Text("\(value.clean) / \(goal.clean)\(unit.isEmpty ? "" : " \(unit)")")
-                    .font(.rowSubtitle)
-                    .foregroundStyle(Color.inkSecondary)
-            }
-            Spacer(minLength: 0)
-        }
-        .accessibilityElement(children: .combine)
-    }
-
     // MARK: - Apple Health Live Card
 
     private var appleHealthCard: some View {
@@ -238,11 +491,16 @@ struct HomeView: View {
             HealthHubView()
         } label: {
             AdaptiveStack(alignment: .leading, spacing: 12) {
-                IconTile(systemImage: health.syncing ? "arrow.triangle.2.circlepath" : "heart.fill", color: CardPalette.health.tileColor, size: 42, symbolScale: 0.54)
-                    .symbolEffect(.pulse, isActive: heartBeat && !reduceMotion && !health.syncing)
-                    .symbolEffect(.rotate, isActive: health.syncing && !reduceMotion)
+                IconTile(
+                    systemImage: health.syncing ? "arrow.triangle.2.circlepath" : "heart.fill",
+                    color: CardPalette.health.tileColor,
+                    size: 40,
+                    symbolScale: 0.52
+                )
+                .symbolEffect(.pulse, isActive: heartBeat && !reduceMotion && !health.syncing)
+                .symbolEffect(.rotate, isActive: health.syncing && !reduceMotion)
 
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 3) {
                     Text("Apple Health")
                         .font(.cardTitle)
                         .foregroundStyle(Color.ink)
@@ -256,15 +514,15 @@ struct HomeView: View {
 
                 if health.enabled {
                     StatusPill(
-                        text: health.syncing ? "Syncing" : "Read & Write",
-                        symbol: health.syncing ? "arrow.triangle.2.circlepath" : "arrow.up.arrow.down.circle.fill",
-                        color: CardPalette.health.accent
+                        text: health.syncing ? "Syncing" : "Connected",
+                        symbol: health.syncing ? "arrow.triangle.2.circlepath" : "checkmark.circle.fill",
+                        color: .success
                     )
                 } else {
-                    StatusPill(text: "Connect", symbol: "plus.circle.fill", color: CardPalette.health.accent)
+                    StatusPill(text: "Connect", symbol: "plus.circle.fill", color: .healthAccent)
                 }
             }
-            .colorfulCard(.health)
+            .colorfulCard(.health, cornerRadius: 22, padding: 14)
         }
         .buttonStyle(.plain)
         .accessibilityHint("Opens Apple Health read and write settings and live synced metrics.")
@@ -272,12 +530,12 @@ struct HomeView: View {
 
     private var healthSummaryText: String {
         if health.syncing { return "Syncing latest on-device data…" }
-        if !health.enabled { return "Tap to read & write weight, meals, and workouts on this iPhone." }
+        if !health.enabled { return "Tap to read & write weight, meals, and workouts." }
         if !health.cache.lastWriteSummary.isEmpty {
             return "\(health.status) · \(health.cache.lastWriteSummary)"
         }
         if let last = health.lastSync {
-            return "Last synced \(last.formatted(date: .omitted, time: .shortened)) · \(health.authorizedWriteCount) writes allowed"
+            return "Synced \(last.formatted(date: .omitted, time: .shortened)) · \(health.authorizedWriteCount) writes allowed"
         }
         return "Connected · tap to sync and manage permissions"
     }
@@ -298,21 +556,22 @@ struct HomeView: View {
 
     @ViewBuilder private func section(_ kind: DashboardSection) -> some View {
         switch kind {
-        case .weight: weightCard
+        case .weight:
+            weightCard
         case .today:
             let cols = dynamicTypeSize.isAccessibilitySize ? 1 : 2
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: cols), spacing: 12) {
                 StatCard(
                     title: "Calories",
-                    value: "\(todayKcal.clean) kcal",
-                    detail: "of \((profile?.calorieGoal ?? 0).clean) kcal",
+                    value: todayKcal > 0 ? "\(todayKcal.clean) kcal" : "—",
+                    detail: (profile?.calorieGoal ?? 0) > 0 ? "of \((profile?.calorieGoal ?? 0).clean) kcal" : "Set goal in Settings",
                     symbol: "fork.knife",
                     palette: .coral
                 )
                 StatCard(
                     title: "Protein",
-                    value: "\(todayProtein.clean) g",
-                    detail: "of \((profile?.proteinGoal ?? 0).clean) g",
+                    value: todayProtein > 0 ? "\(todayProtein.clean) g" : "—",
+                    detail: (profile?.proteinGoal ?? 0) > 0 ? "of \((profile?.proteinGoal ?? 0).clean) g" : "Set goal in Settings",
                     symbol: "fish.fill",
                     palette: .indigo,
                     badge: (profile?.proteinGoal ?? 0) > 0 && todayProtein >= (profile?.proteinGoal ?? 0) ? "Goal hit" : nil,
@@ -320,41 +579,22 @@ struct HomeView: View {
                 )
             }
         case .activity:
-            let extras = health.todayExtras
             let cols = dynamicTypeSize.isAccessibilitySize ? 1 : 2
-            VStack(spacing: 12) {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: cols), spacing: 12) {
-                    StatCard(
-                        title: "Steps",
-                        value: dash(todayHealth?.steps),
-                        detail: "goal \((profile?.stepGoal ?? 0).clean)",
-                        symbol: "figure.walk",
-                        palette: .mint
-                    )
-                    StatCard(
-                        title: "Energy Burned",
-                        value: dash((todayHealth?.activeKcal ?? 0) + (todayHealth?.restingKcal ?? 0)),
-                        detail: "active \(dash(todayHealth?.activeKcal)) kcal",
-                        symbol: "flame.fill",
-                        palette: .sunset
-                    )
-                }
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: cols), spacing: 12) {
-                    StatCard(
-                        title: "Sleep",
-                        value: (todayHealth?.sleepHours ?? 0) > 0 ? "\((todayHealth?.sleepHours ?? 0).clean) h" : "—",
-                        detail: "Night ending today",
-                        symbol: "bed.double.fill",
-                        palette: .lavender
-                    )
-                    StatCard(
-                        title: "Resting HR",
-                        value: (todayHealth?.restingHR ?? 0) > 0 ? "\((todayHealth?.restingHR ?? 0).clean) bpm" : "—",
-                        detail: extras.hrvMs > 0 ? "HRV \(extras.hrvMs.clean) ms" : "From Apple Health",
-                        symbol: "waveform.path.ecg",
-                        palette: .health
-                    )
-                }
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: cols), spacing: 12) {
+                StatCard(
+                    title: "Steps",
+                    value: dash(todayHealth?.steps),
+                    detail: "goal \((profile?.stepGoal ?? 0).clean)",
+                    symbol: "figure.walk",
+                    palette: .mint
+                )
+                StatCard(
+                    title: "Total Burn",
+                    value: dash((todayHealth?.activeKcal ?? 0) + (todayHealth?.restingKcal ?? 0)),
+                    detail: "active \(dash(todayHealth?.activeKcal)) kcal",
+                    symbol: "flame.fill",
+                    palette: .sunset
+                )
             }
         case .streak:
             let cols = dynamicTypeSize.isAccessibilitySize ? 1 : 2
@@ -362,7 +602,7 @@ struct HomeView: View {
                 StatCard(
                     title: "Streak",
                     value: "\(streakDays) days",
-                    detail: streakDays > 0 ? "Keep it alive!" : "Start today",
+                    detail: streakDays > 0 ? "Keep it alive" : "Log a workout to start",
                     symbol: "bolt.fill",
                     palette: .sunset
                 )
@@ -388,12 +628,16 @@ struct HomeView: View {
                         .font(.sectionTitle)
                         .foregroundStyle(Color.ink)
                     Spacer(minLength: 4)
-                    StatusPill(text: "\(weekWorkouts.count)/\(target)", symbol: progress >= 1 ? "checkmark.circle.fill" : "figure.run", color: CardPalette.lavender.accent)
+                    StatusPill(
+                        text: "\(weekWorkouts.count)/\(target)",
+                        symbol: progress >= 1 ? "checkmark.circle.fill" : "figure.run",
+                        color: CardPalette.lavender.accent
+                    )
                 }
                 ProgressView(value: progress)
                     .tint(CardPalette.lavender.tileColor)
-                Text("\(minutes.clean) min · \(units.weightText(volume)) total volume")
-                    .font(.cardDetail)
+                Text("\(minutes.clean) min · \(units.weightText(volume)) volume")
+                    .font(.rowDetail)
                     .foregroundStyle(Color.ink)
                 if let last = workouts.first {
                     Text("Latest: \(last.name) · \(last.date.formatted(date: .abbreviated, time: .omitted))")
@@ -403,7 +647,7 @@ struct HomeView: View {
             }
             .colorfulCard(.lavender)
         case .suggestions:
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 10) {
                 AdaptiveStack(alignment: .leading, spacing: 10) {
                     if !dynamicTypeSize.isAccessibilitySize {
                         IconTile(systemImage: "sparkles", color: CardPalette.solar.tileColor, size: 30)
@@ -447,9 +691,9 @@ struct HomeView: View {
                         .font(.metricCaption)
                         .foregroundStyle(CardPalette.indigo.accent)
                 }
-                Text(trend.map { units.weightText($0.current) } ?? "No entries yet")
+                Text(trend.map { units.weightText($0.current) } ?? "—")
                     .font(.statNumber)
-                    .foregroundStyle(Color.ink)
+                    .foregroundStyle(trend == nil ? Color.inkSecondary : Color.ink)
                     .contentTransition(.numericText())
                 if let trend, let previous = trend.previous {
                     let delta = trend.current - previous
@@ -458,6 +702,10 @@ struct HomeView: View {
                         symbol: delta <= 0 ? "arrow.down.right" : "arrow.up.right",
                         color: CardPalette.indigo.accent
                     )
+                } else if trend == nil {
+                    Text("No weigh-ins yet")
+                        .font(.note)
+                        .foregroundStyle(Color.inkSecondary)
                 }
                 if goal > 0 {
                     Text("Goal \(units.weightText(goal))")
@@ -465,7 +713,7 @@ struct HomeView: View {
                         .foregroundStyle(Color.inkSecondary)
                 }
                 if trend?.lastIsFluctuation == true {
-                    Text("Today sits away from your 7-day average. Usually water or food, not fat.")
+                    Text("Today sits away from your 7-day average. Short-term swings are normal.")
                         .font(.note)
                         .foregroundStyle(Color.inkSecondary)
                 }
@@ -475,7 +723,7 @@ struct HomeView: View {
                 AnimatedRing(
                     progress: Analytics.goalProgress(start: start, current: trend.average7, goal: goal),
                     color: CardPalette.indigo.tileColor,
-                    secondaryColor: CardPalette.mint.tileColor,
+                    secondaryColor: .success,
                     symbol: "target"
                 )
             }
@@ -545,7 +793,7 @@ struct HomeView: View {
                     .foregroundStyle(Color.inkSecondary)
                     .accessibilityHidden(true)
             }
-            .frame(minHeight: 48)
+            .frame(minHeight: 46)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -587,11 +835,11 @@ struct CustomizeView: View {
                     }
                     .onMove { order.move(fromOffsets: $0, toOffset: $1) }
                 } footer: {
-                    Text("Drag rows to reorder and toggle which colorful cards appear on Home.")
+                    Text("Drag rows to reorder and toggle which sections appear on Today.")
                 }
             }
             .environment(\.editMode, .constant(.active))
-            .navigationTitle("Customize Home")
+            .navigationTitle("Customize Today")
             .closeButton()
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {

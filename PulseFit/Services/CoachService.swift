@@ -116,12 +116,9 @@ enum CoachContext {
             let volLast = lastWeek.reduce(0) { $0 + Analytics.volume($1.exercises) }
             out.append("WORKOUTS total \(all.count), streak \(Analytics.streak(all.map(\.date)))d, consistency \(Analytics.consistency(all.map(\.date), perWeek: profile?.workoutsPerWeek ?? 3))%, last 7d: \(thisWeek.count) sessions (\(volThis.plain) kg vol) vs prior 7d: \(lastWeek.count) sessions (\(volLast.plain) kg vol)")
 
-            var muscleSets: [String: Int] = [:]
-            for e in (thisWeek + lastWeek).flatMap(\.exercises) {
-                muscleSets[e.muscle, default: 0] += e.sets.filter(\.done).count
-            }
+            let muscleSets = Analytics.weeklyMuscleSets(all)
             if !muscleSets.isEmpty {
-                out.append("MUSCLE SETS (14d): " + muscleSets.sorted { $0.value > $1.value }.map { "\($0.key) \($0.value)" }.joined(separator: ", "))
+                out.append("MUSCLE SETS (7d working sets): " + muscleSets.map { "\($0.muscle) \($0.sets)" }.joined(separator: ", "))
             }
 
             let detailed = wants(["workout", "strength", "routine", "exercise", "progress", "record", "recover", "plan", "split", "volume"]) ? 20 : 5
@@ -131,11 +128,10 @@ enum CoachContext {
                 }.joined(separator: "; ")
                 out.append("- \(date(w.date)) \(w.kind) \(w.minutes.plain) min \(w.distanceKm > 0 ? w.distanceKm.plain + " km " : "")\(lifts)")
             }
-            var records: [String: Double] = [:]
-            for e in all.flatMap(\.exercises) {
-                for s in e.sets where s.done { records[e.name] = max(records[e.name] ?? 0, Analytics.oneRepMax(kg: s.kg, reps: s.reps)) }
+            let records = Analytics.personalRecords(all)
+            if !records.isEmpty {
+                out.append("RECORDS (best weight / estimated 1RM kg): " + records.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value.bestWeight.plain) / \($0.value.best1RM.plain)" }.joined(separator: "; "))
             }
-            if !records.isEmpty { out.append("RECORDS (estimated 1RM kg): " + records.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value.plain)" }.joined(separator: "; ")) }
         }
         if shared.contains(.activity) {
             let sortedDays = context.all(HealthDay.self).sorted { $0.date > $1.date }
@@ -148,6 +144,18 @@ enum CoachContext {
                 let slAvg = validSleep.isEmpty ? "n/a" : Analytics.average(validSleep).plain + " h"
                 let hrAvg = validRHR.isEmpty ? "n/a" : Analytics.average(validRHR).plain + " bpm"
                 out.append("ACTIVITY 7d avg: steps \(sAvg), sleep \(slAvg), resting HR \(hrAvg)")
+            }
+            let latest = sortedDays.first
+            let rhrBaselineSamples = Array(sortedDays.filter { $0.restingHR > 0 }.prefix(14).map(\.restingHR))
+            let baselineRHR = rhrBaselineSamples.isEmpty ? 0 : Analytics.average(rhrBaselineSamples)
+            let hrvMs = HealthService.shared.todayExtras.hrvMs
+            if let score = Analytics.readinessScore(
+                sleepHours: latest?.sleepHours ?? 0,
+                restingHR: latest?.restingHR ?? 0,
+                baselineRHR: baselineRHR,
+                hrvMs: hrvMs
+            ) {
+                out.append("READINESS \(score)/100 (estimate from latest sleep, resting HR, and HRV)")
             }
             let days = sortedDays.prefix(wants(["sleep", "recover", "steps", "activity", "tired", "fatigue", "hr", "heart"]) ? 30 : 7)
             for d in days { out.append("DAY \(date(d.date)) steps \(d.steps.plain), active kcal \(d.activeKcal.plain), sleep h \(d.sleepHours.plain), resting HR \(d.restingHR.plain) (0 = no data)") }
@@ -305,6 +313,57 @@ enum CoachService {
         let call = try request(settings: settings, system: system, messages: messages, key: key)
         let (data, response) = try await URLSession.shared.data(for: call)
         return try parse(data, status: (response as? HTTPURLResponse)?.statusCode ?? 0)
+    }
+
+    /// Zero-latency insight cards derived strictly from recorded local data.
+    @MainActor
+    static func quickInsights(context: ModelContext) -> [String] {
+        var insights: [String] = []
+        let profile = context.all(Profile.self).first
+        let workouts = context.all(Workout.self)
+        let weights = context.all(WeightEntry.self).map { Point(date: $0.date, value: $0.kg) }
+
+        if let trend = Analytics.weightTrend(weights), trend.plateau {
+            insights.append("Weight has held steady over the past 3–4 weeks (7-day avg \(trend.average7.plain) kg).")
+        }
+
+        if let goal = profile?.proteinGoal, goal > 0 {
+            let todayStart = Calendar.current.startOfDay(for: .now)
+            let todayFoods = context.all(FoodEntry.self).filter { $0.date >= todayStart }
+            if !todayFoods.isEmpty {
+                let logged = todayFoods.reduce(0) { $0 + $1.protein }
+                let gap = goal - logged
+                if gap > goal * 0.15 {
+                    insights.append("Protein gap: \(logged.rounded().plain)g logged vs \(goal.rounded().plain)g goal (\(gap.rounded().plain)g remaining).")
+                }
+            }
+        }
+
+        let streak = Analytics.streak(workouts.map(\.date))
+        if streak >= 2 {
+            insights.append("\(streak)-day training streak — keep the momentum going.")
+        }
+
+        let days = context.all(HealthDay.self).sorted { $0.date > $1.date }
+        let latest = days.first
+        let rhrSamples = Array(days.filter { $0.restingHR > 0 }.prefix(14).map(\.restingHR))
+        let baselineRHR = rhrSamples.isEmpty ? 0 : Analytics.average(rhrSamples)
+        if let score = Analytics.readinessScore(
+            sleepHours: latest?.sleepHours ?? 0,
+            restingHR: latest?.restingHR ?? 0,
+            baselineRHR: baselineRHR,
+            hrvMs: HealthService.shared.todayExtras.hrvMs
+        ) {
+            if score >= 80 {
+                insights.append("Readiness \(score)/100 — well recovered for a hard session.")
+            } else if score >= 60 {
+                insights.append("Readiness \(score)/100 — moderate recovery; stick to your planned load.")
+            } else {
+                insights.append("Readiness \(score)/100 — recovery looks low; consider lighter volume or extra sleep.")
+            }
+        }
+
+        return Array(insights.prefix(4))
     }
 
     /// Runs when the app is opened, at most once a week. iOS gives no guaranteed background schedule.
