@@ -349,7 +349,7 @@ struct AnimatedRing: View {
                 )
                 .rotationEffect(.degrees(-90))
             VStack(spacing: 2) {
-                if let symbol, clamped >= 1 {
+                if symbol != nil, clamped >= 1 {
                     Image(systemName: "checkmark")
                         .font(.symbol)
                         .foregroundStyle(color)

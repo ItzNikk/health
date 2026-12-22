@@ -65,18 +65,6 @@ enum HevyImporter {
     static let sourceName = "hevy"
     private static let lbsToKgFactor = 0.45359237
 
-    private static let isoFormatter: ISO8601DateFormatter = {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime]
-        return formatter
-    }()
-
-    private static let isoFractionalFormatter: ISO8601DateFormatter = {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return formatter
-    }()
-
     private static let dateFormats: [String] = [
         "d MMM yyyy, HH:mm",
         "d MMM yyyy, HH:mm:ss",
@@ -453,6 +441,10 @@ enum HevyImporter {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
 
+        let isoFractionalFormatter = ISO8601DateFormatter()
+        isoFractionalFormatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let isoFormatter = ISO8601DateFormatter()
+        isoFormatter.formatOptions = [.withInternetDateTime]
         if let date = isoFractionalFormatter.date(from: trimmed) ?? isoFormatter.date(from: trimmed) {
             return date
         }
