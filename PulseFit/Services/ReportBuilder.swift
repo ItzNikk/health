@@ -5,7 +5,7 @@ import UIKit
 
 @MainActor
 enum ReportBuilder {
-    private static let page = CGRect(x: 0, y: 0, width: 595, height: 842)
+    nonisolated private static let page = CGRect(x: 0, y: 0, width: 595, height: 842)
 
     static func build(context: ModelContext, from: Date, to: Date, observations: String) -> (pdf: Data, summary: String) {
         let profile = context.profile()

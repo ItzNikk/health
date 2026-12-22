@@ -41,7 +41,7 @@ Sideloading tools may not register the HealthKit capability for a free Apple ID.
 - UI tests, migration tests (there is only schema version 1), HealthKit denial tests.
 
 ## Known limits
-- A workout in progress is not saved until you press Finish. If iOS closes the app first, it is lost.
+- A workout in progress is saved on the phone. Reopen Workouts and tap Resume; Finish or Discard it before starting another. It is not part of backups.
 - The routine editor adds, removes and reorders exercises; set counts come from your last session.
 - Backups are not encrypted.
 

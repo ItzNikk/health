@@ -6,6 +6,22 @@ struct WorkoutDraft: Identifiable {
     let routine: Routine?
 }
 
+/// The unfinished workout, kept on disk so it survives iOS closing the app.
+struct SavedWorkout: Codable, Equatable {
+    var name, kind: String
+    var date, started: Date
+    var minutes, distance, calories, notes: String
+    var exercises: [ExerciseLog]
+
+    private static var url: URL { URL.applicationSupportDirectory.appending(path: "workout-in-progress.json") }
+    static func load() -> SavedWorkout? {
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        return try? JSONDecoder().decode(SavedWorkout.self, from: data)
+    }
+    func store() { try? JSONEncoder().encode(self).write(to: Self.url, options: .atomic) }
+    static func clear() { try? FileManager.default.removeItem(at: url) }
+}
+
 struct WorkoutsView: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \Routine.name) private var routines: [Routine]
@@ -23,7 +39,7 @@ struct WorkoutsView: View {
         NavigationStack {
             List {
                 Section {
-                    Button("Start empty workout", systemImage: "play.fill") { draft = WorkoutDraft(routine: nil) }
+                    Button(SavedWorkout.load() == nil ? "Start empty workout" : "Resume workout", systemImage: "play.fill") { draft = WorkoutDraft(routine: nil) }
                         .font(.headline)
                 }
                 Section("My routines") {
@@ -149,6 +165,10 @@ struct WorkoutEditor: View {
     @State private var restEnd: Date?
     @State private var restDone = 0
 
+    private var snapshot: SavedWorkout {
+        SavedWorkout(name: name, kind: kind, date: date, started: started, minutes: minutes,
+                     distance: distance, calories: calories, notes: notes, exercises: exercises)
+    }
     private var units: Units { Units(metric: profiles.first?.metric ?? true) }
     private var isCardio: Bool { kind == "Running" || kind == "Cycling" || kind == "Cardio" }
     private var canSave: Bool { exercises.contains { $0.sets.contains(where: \.done) } || (minutes.number ?? 0) > 0 }
@@ -169,7 +189,7 @@ struct WorkoutEditor: View {
             .safeAreaInset(edge: .bottom) { restBar }
             .sheet(isPresented: $picking) { ExercisePicker { exercises.append($0) } }
             .confirmationDialog("Discard this workout?", isPresented: $confirmDiscard) {
-                Button("Discard", role: .destructive) { dismiss() }
+                Button("Discard", role: .destructive) { SavedWorkout.clear(); dismiss() }
             }
             .interactiveDismissDisabled()
             .sensoryFeedback(.success, trigger: restDone)
@@ -180,7 +200,15 @@ struct WorkoutEditor: View {
                 restEnd = nil
                 restDone += 1
             }
+            .onChange(of: snapshot) { _, new in new.store() }
             .onAppear {
+                // An unfinished workout always comes back first: Finish or Discard it to start another.
+                if let s = SavedWorkout.load() {
+                    (name, kind, date, started) = (s.name, s.kind, s.date, s.started)
+                    (minutes, distance, calories, notes) = (s.minutes, s.distance, s.calories, s.notes)
+                    exercises = s.exercises
+                    return
+                }
                 guard let routine, exercises.isEmpty else { return }
                 name = routine.name
                 exercises = routine.exercises.map { planned in
@@ -265,7 +293,8 @@ struct WorkoutEditor: View {
         let workout = Workout(date: date, name: name.isEmpty ? kind : name, kind: kind, minutes: minutes.number ?? max(elapsed, 1),
                               distanceKm: distance.number ?? 0, calories: calories.number ?? 0, notes: notes, exercises: exercises)
         context.insert(workout)
-        try? context.save()
+        // Keep the draft if the database write fails.
+        if (try? context.save()) != nil { SavedWorkout.clear() }
         let start = workout.date, length = workout.minutes, type = workout.kind
         Task { await HealthService.shared.writeWorkout(kind: type, start: start, minutes: length) }
         GoalEngine.evaluate(context: context)
