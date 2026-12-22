@@ -20,7 +20,7 @@ struct SettingsView: View {
     private var health: HealthService { .shared }
     private var selectedAccent: AccentChoice {
         if accent == "orange" { return .coral }
-        return AccentChoice(rawValue: accent) ?? .coral
+        return AccentChoice(rawValue: accent) ?? .ocean
     }
 
     @ViewBuilder var body: some View {
@@ -117,7 +117,18 @@ struct SettingsView: View {
                     NavigationLink {
                         GoogleHealthSettings()
                     } label: {
-                        settingsRow("Google Health", "waveform.path.ecg", CardPalette.ocean.tileColor)
+                        HStack(spacing: 12) {
+                            if !dynamicTypeSize.isAccessibilitySize {
+                                IconTile(systemImage: "waveform.path.ecg", color: CardPalette.ocean.tileColor, size: 29)
+                            }
+                            Text("Google Health").font(.rowTitle)
+                            Spacer()
+                            StatusPill(
+                                text: GoogleHealth.connected ? "On" : "Off",
+                                symbol: GoogleHealth.connected ? "checkmark.circle.fill" : "circle.dashed",
+                                color: GoogleHealth.connected ? .success : .inkSecondary
+                            )
+                        }
                     }
                     NavigationLink {
                         ReminderSettings()

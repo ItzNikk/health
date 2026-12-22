@@ -10,24 +10,24 @@ extension Font {
     // MARK: Greetings & Hero
 
     /// Animated time-of-day greeting headline on Home and Onboarding.
-    static let greetingTitle = Font.system(.largeTitle, weight: .bold)
-    /// Short cultural / cheerful hello pill above or beside the greeting.
+    static let greetingTitle = Font.system(.largeTitle, weight: .semibold)
+    /// Short date/status eyebrow above or beside the greeting.
     static let greetingTag = Font.caption.weight(.semibold)
     /// Detail screen headline when drawn in a card header.
-    static let detailTitle = Font.system(.title2, weight: .bold)
+    static let detailTitle = Font.system(.title2, weight: .semibold)
     /// Primary title above a dashboard card or group.
-    static let sectionTitle = Font.system(.title3, weight: .bold)
+    static let sectionTitle = Font.system(.title3, weight: .semibold)
     /// A title inside a custom toolbar control.
     static let toolbarTitle = Font.headline
 
     // MARK: Numbers
 
     /// Primary KPI figure on a hero card (monospaced digits prevent jitter while animating).
-    static let heroNumber = Font.system(.largeTitle, weight: .bold).monospacedDigit()
-    /// Metric figure on a colorful stat card.
-    static let statNumber = Font.system(.title2, weight: .bold).monospacedDigit()
+    static let heroNumber = Font.system(.largeTitle, weight: .semibold).monospacedDigit()
+    /// Metric figure on a stat card.
+    static let statNumber = Font.system(.title2, weight: .semibold).monospacedDigit()
     /// Compact figure inside rings, pills, and live timers.
-    static let ringNumber = Font.system(.headline, weight: .bold).monospacedDigit()
+    static let ringNumber = Font.system(.subheadline, weight: .semibold).monospacedDigit()
 
     // MARK: Lists & Rows
 

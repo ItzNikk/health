@@ -75,14 +75,16 @@ struct CanvasBackdrop: View {
 
 struct ColorfulCardModifier: ViewModifier {
     var palette: CardPalette = .neutral
-    var cornerRadius: CGFloat = 14
-    var padding: CGFloat = 14
+    var cornerRadius: CGFloat = 18
+    var padding: CGFloat = 16
 
     func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: min(cornerRadius, 20), style: .continuous)
         content
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.surface, in: .rect(cornerRadius: min(cornerRadius, 16)))
+            .background(Color.surface, in: shape)
+            .overlay(shape.strokeBorder(Color.cardBorder, lineWidth: 0.75))
     }
 }
 
@@ -109,8 +111,8 @@ struct StaggeredAppearModifier: ViewModifier {
 }
 
 extension View {
-    /// Opaque colorful content card. Keeps Liquid Glass strictly for navigation bars and floating controls.
-    func colorfulCard(_ palette: CardPalette = .neutral, cornerRadius: CGFloat = 14, padding: CGFloat = 14) -> some View {
+    /// Opaque Apple-style flat content card with hairline border.
+    func colorfulCard(_ palette: CardPalette = .neutral, cornerRadius: CGFloat = 18, padding: CGFloat = 16) -> some View {
         modifier(ColorfulCardModifier(palette: palette, cornerRadius: cornerRadius, padding: padding))
     }
 
@@ -302,57 +304,32 @@ struct AnimatedRing: View {
         )
 
         ZStack {
-            // Layer 1: Subtle outer ambient track
+            // Layer 1: Subtle crisp base track
             Circle()
-                .stroke(color.opacity(0.10), lineWidth: lineWidth + 4)
+                .stroke(color.opacity(0.16), lineWidth: lineWidth)
 
-            // Layer 2: Crisp base track
-            Circle()
-                .stroke(color.opacity(0.20), lineWidth: lineWidth)
-
-            // Layer 3: Soft blurred glow behind active arc
-            Circle()
-                .trim(from: 0, to: shownProgress)
-                .stroke(ringGradient, style: StrokeStyle(lineWidth: lineWidth + 2, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-                .blur(radius: 5)
-                .opacity(shownProgress > 0.02 ? (shimmer ? 0.55 : 0.35) : 0)
-
-            // Layer 4: Primary multi-color gradient arc
+            // Layer 2: Primary arc
             Circle()
                 .trim(from: 0, to: shownProgress)
                 .stroke(ringGradient, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-
-            // Layer 5: Specular thin inner highlight for depth
-            Circle()
-                .trim(from: 0, to: shownProgress)
-                .stroke(
-                    LinearGradient(
-                        colors: [.white.opacity(0.42), .clear, .white.opacity(0.22)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    style: StrokeStyle(lineWidth: max(1.5, lineWidth * 0.22), lineCap: .round)
-                )
                 .rotationEffect(.degrees(-90))
 
             VStack(spacing: 2) {
                 if symbol != nil, clamped >= 1 {
                     Image(systemName: "checkmark")
                         .font(.symbol)
-                        .gradientForeground([color, endColor])
+                        .foregroundStyle(color)
                         .symbolEffect(.bounce, value: celebrate)
                         .accessibilityHidden(true)
                 } else if let symbol {
                     Image(systemName: symbol)
                         .font(.metricCaption)
-                        .gradientForeground([color, endColor])
+                        .foregroundStyle(color)
                         .accessibilityHidden(true)
                 }
                 Text(clamped, format: .percent.precision(.fractionLength(0)))
                     .font(.ringNumber)
-                    .gradientForeground(clamped > 0 ? [Color.ink, midColor] : [Color.ink, Color.inkSecondary])
+                    .foregroundStyle(Color.ink)
                     .contentTransition(.numericText())
             }
             .dynamicTypeSize(...DynamicTypeSize.accessibility1)
@@ -642,7 +619,7 @@ struct GreetingHeroCard: View {
     }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
         Button {
             withAnimation(.easeInOut(duration: 0.35)) {
                 cycle += 1
@@ -651,8 +628,8 @@ struct GreetingHeroCard: View {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .center, spacing: 8) {
                     Text(greeting.tag.uppercased())
-                        .font(.system(size: 11, weight: .semibold, design: .rounded))
-                        .tracking(1.1)
+                        .font(.system(size: 11, weight: .semibold))
+                        .tracking(0.8)
                         .foregroundStyle(Color.inkSecondary)
 
                     Spacer(minLength: 4)
@@ -676,7 +653,8 @@ struct GreetingHeroCard: View {
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text(greeting.headline)
-                        .font(.system(size: 26, weight: .semibold, design: .serif))
+                        .font(.system(size: 28, weight: .semibold))
+                        .tracking(-0.3)
                         .foregroundStyle(Color.ink)
                         .multilineTextAlignment(.leading)
 
@@ -686,14 +664,13 @@ struct GreetingHeroCard: View {
                 }
 
                 Rectangle()
-                    .fill(Color.cardBorder.opacity(0.85))
+                    .fill(Color.cardBorder)
                     .frame(height: 0.75)
 
                 VStack(alignment: .leading, spacing: 6) {
                     Text("“\(greeting.quote.text)”")
-                        .font(.system(size: 15, weight: .regular, design: .serif))
-                        .italic()
-                        .foregroundStyle(Color.ink.opacity(0.92))
+                        .font(.system(size: 15, weight: .regular))
+                        .foregroundStyle(Color.ink.opacity(0.88))
                         .lineSpacing(3)
                         .fixedSize(horizontal: false, vertical: true)
                         .contentTransition(.opacity)
@@ -721,15 +698,8 @@ struct GreetingHeroCard: View {
             }
             .padding(20)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                LinearGradient(
-                    colors: [Color.surface, Color.elevatedSurface.opacity(0.92)],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                ),
-                in: shape
-            )
-            .overlay(shape.strokeBorder(Color.cardBorder, lineWidth: 1))
+            .background(Color.surface, in: shape)
+            .overlay(shape.strokeBorder(Color.cardBorder, lineWidth: 0.75))
         }
         .buttonStyle(.plain)
         .sensoryFeedback(.selection, trigger: cycle)

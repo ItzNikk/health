@@ -527,6 +527,7 @@ final class HealthService {
             status = "Synced · \(failures) unavailable"
             record(.read, "Synced \(importedSamples) point(s); \(failures) unavailable")
         }
+        WidgetSnapshotWriter.write(context: context)
     }
 
     // MARK: - Write Operations (Device -> Apple Health)
@@ -619,6 +620,12 @@ final class HealthService {
         cache.lastWriteSummary = summary
         lastWriteBanner = summary
         record(.write, summary)
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2.5))
+            if self?.lastWriteBanner == summary {
+                self?.lastWriteBanner = ""
+            }
+        }
     }
 
     private func record(_ direction: HealthActivityEvent.Direction, _ message: String) {

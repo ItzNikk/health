@@ -3,7 +3,7 @@ import SwiftData
 import AuthenticationServices
 import CryptoKit
 
-/// Reads steps, weight and sleep straight from the Google Health API (OAuth with PKCE, no client secret).
+/// Reads steps, calories (active & total/resting), weight and sleep from the Google Health API (OAuth with PKCE, no client secret).
 @MainActor
 enum GoogleHealth {
     struct Failure: LocalizedError { let errorDescription: String? }
@@ -33,7 +33,7 @@ enum GoogleHealth {
     }
 
     /// Automatically syncs if connected and enough time has passed since the last sync.
-    static func autoSyncIfNeeded(context: ModelContext, minInterval: TimeInterval = 300) async {
+    static func autoSyncIfNeeded(context: ModelContext, minInterval: TimeInterval = 60) async {
         guard connected, !clientID.isEmpty else { return }
         if let last = lastSyncDate, Date.now.timeIntervalSince(last) < minInterval { return }
         try? await sync(context: context)
@@ -98,6 +98,18 @@ enum GoogleHealth {
         let sleep = try await points("sleep", "sleep.interval.end_time", since, access)
         let weight = try await points("weight", "weight.sample_time.physical_time", since, access)
 
+        // Fetch active & total calories (best-effort so older/restricted scopes still sync steps/sleep/weight).
+        var activeCalTotals = (try? await dailyCaloriesRollUp(type: "active-energy-burned", key: "activeEnergyBurned", since: since, access: access)) ?? [:]
+        if activeCalTotals.isEmpty, let rawActive = try? await points("active-energy-burned", "active_energy_burned.interval.start_time", since, access) {
+            for p in rawActive {
+                guard let c = p["activeEnergyBurned"] as? [String: Any],
+                      let when = date((c["interval"] as? [String: Any])?["startTime"]) else { continue }
+                let kcal = number(c["kcal"]) > 0 ? number(c["kcal"]) : number(c["kcalSum"])
+                if kcal > 0 { activeCalTotals[calendar.startOfDay(for: when), default: 0] += kcal }
+            }
+        }
+        let totalCalTotals = (try? await dailyCaloriesRollUp(type: "total-calories", key: "totalCalories", since: since, access: access)) ?? [:]
+
         var stepTotals: [Date: Double] = [:], sleepTotals: [Date: Double] = [:]
         for p in steps {
             guard let s = p["steps"] as? [String: Any], let when = date((s["interval"] as? [String: Any])?["startTime"]) else { continue }
@@ -115,6 +127,13 @@ enum GoogleHealth {
         }
         for (key, value) in stepTotals { day(key).steps = value }
         for (key, value) in sleepTotals { day(key).sleepHours = value }
+        for (key, value) in activeCalTotals where value > 0 { day(key).activeKcal = value }
+        for (key, total) in totalCalTotals where total > 0 {
+            let active = activeCalTotals[key] ?? day(key).activeKcal
+            let resting = max(0, total - active)
+            if resting > 0 { day(key).restingKcal = resting }
+            if active == 0 && total > 0 { day(key).activeKcal = total }
+        }
 
         var known = Set(context.all(WeightEntry.self).map(\.externalID))
         for p in weight {
@@ -221,6 +240,38 @@ enum GoogleHealth {
     private static func date(_ value: Any?) -> Date? {
         guard let text = value as? String else { return nil }
         return (try? Date(text, strategy: .iso8601)) ?? (try? Date(text, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)))
+    }
+
+    private static func dailyCaloriesRollUp(type: String, key: String, since: Date, access: String) async throws -> [Date: Double] {
+        guard let url = URL(string: "https://health.googleapis.com/v4/users/me/dataTypes/\(type)/dataPoints:dailyRollUp") else { return [:] }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("Bearer \(access)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let body: [String: Any] = [
+            "range": [
+                "startTime": since.formatted(.iso8601),
+                "endTime": Date.now.formatted(.iso8601)
+            ]
+        ]
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let json = try await send(request)
+        let calendar = Calendar.current
+        var totals: [Date: Double] = [:]
+        let items = (json["rollupDataPoints"] as? [[String: Any]]) ?? (json["dataPoints"] as? [[String: Any]]) ?? []
+        for item in items {
+            let startRaw = (item["startTime"] as? String)
+                ?? ((item["interval"] as? [String: Any])?["startTime"] as? String)
+                ?? ((item[key] as? [String: Any])?["interval"] as? [String: Any])?["startTime"] as? String
+            guard let startRaw, let when = date(startRaw) else { continue }
+            let inner = item[key] as? [String: Any]
+            let kcal = number(inner?["kcalSum"]) > 0 ? number(inner?["kcalSum"])
+                : (number(inner?["kcal"]) > 0 ? number(inner?["kcal"]) : number(item["kcalSum"]))
+            if kcal > 0 {
+                totals[calendar.startOfDay(for: when), default: 0] += kcal
+            }
+        }
+        return totals
     }
 
     private static func points(_ type: String, _ field: String, _ since: Date, _ access: String) async throws -> [[String: Any]] {
@@ -338,25 +389,22 @@ struct GoogleHealthSettings: View {
     }
 
     private var heroCard: some View {
-        let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
         return VStack(alignment: .leading, spacing: 14) {
             AdaptiveStack(alignment: .leading, spacing: 12) {
-                Image(systemName: "waveform.path.ecg")
-                    .font(.symbolHero)
-                    .foregroundStyle(.white)
-                    .accessibilityHidden(true)
+                IconTile(systemImage: "waveform.path.ecg", color: .actionBlue, size: 44, symbolScale: 0.5)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(connected ? "Google Health Connected" : "Sign in with Google")
                         .font(.detailTitle)
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Color.ink)
                     if connected, let last = GoogleHealth.lastSyncDate {
                         Text("Two-way auto-sync · Last synced \(last.formatted(.relative(presentation: .named)))")
                             .font(.cardDetail)
-                            .foregroundStyle(Color.white.opacity(0.92))
+                            .foregroundStyle(Color.inkSecondary)
                     } else {
-                        Text("Two-way sync: reads steps, sleep & weight and writes your weight & workouts to Google Health.")
+                        Text("Reads steps, active & resting calories, sleep, and weight. Writes your weight and workouts.")
                             .font(.cardDetail)
-                            .foregroundStyle(Color.white.opacity(0.92))
+                            .foregroundStyle(Color.inkSecondary)
                     }
                 }
             }
@@ -370,7 +418,7 @@ struct GoogleHealthSettings: View {
                             if !connected { try await GoogleHealth.connect(web) }
                             connected = true
                             try await GoogleHealth.sync(context: context)
-                            message = "Synced \(Date.now.formatted(date: .abbreviated, time: .shortened))."
+                            message = "Synced steps, calories, sleep & weight · \(Date.now.formatted(date: .abbreviated, time: .shortened))."
                         } catch {
                             message = error.localizedDescription
                         }
@@ -378,15 +426,15 @@ struct GoogleHealthSettings: View {
                     }
                 } label: {
                     Label(
-                        busy ? "Connecting…" : connected ? "Sync Now" : "Sign in with Google",
+                        busy ? "Syncing…" : connected ? "Sync Now" : "Sign in with Google",
                         systemImage: connected ? "arrow.clockwise" : "person.crop.circle.badge.checkmark"
                     )
                     .font(.buttonLabel)
                     .frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(.white)
-                .foregroundStyle(Color(hex: 0x03598C))
+                .buttonBorderShape(.capsule)
+                .tint(.actionBlue)
                 .disabled(busy || !ready)
 
                 if connected {
@@ -396,21 +444,13 @@ struct GoogleHealthSettings: View {
                         message = "Disconnected Google Health."
                     }
                     .buttonStyle(.bordered)
-                    .tint(.white)
+                    .buttonBorderShape(.capsule)
                 }
             }
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            LinearGradient(
-                colors: [Color(hex: 0x0284C7), Color(hex: 0x2563EB), Color(hex: 0x4F46E5)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            ),
-            in: shape
-        )
-        .overlay(shape.strokeBorder(Color.white.opacity(0.24), lineWidth: 1))
-        .shadow(color: Color(hex: 0x2563EB).opacity(0.28), radius: 16, x: 0, y: 8)
+        .background(Color.surface, in: shape)
+        .overlay(shape.strokeBorder(Color.cardBorder, lineWidth: 0.75))
     }
 }

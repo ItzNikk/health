@@ -33,9 +33,9 @@ struct RootView: View {
     @State private var showOpeningQuote = false
     @State private var router = Router()
 
-    private var activeAccent: AccentChoice {
+    private var selectedAccent: AccentChoice {
         if accent == "orange" { return .coral }
-        return AccentChoice(rawValue: accent) ?? .coral
+        return AccentChoice(rawValue: accent) ?? .ocean
     }
 
     var body: some View {
@@ -50,7 +50,7 @@ struct RootView: View {
         }
         .animation(.smooth(duration: 0.35), value: profiles.first?.onboarded == true)
         .environment(router)
-        .tint(AccentChoice(rawValue: accent)?.color ?? .brand)
+        .tint(selectedAccent.color)
         .fontDesign(AppFont.design(font))
         .preferredColorScheme(appearance == "light" ? .light : appearance == "dark" ? .dark : nil)
         .overlay {
@@ -77,15 +77,22 @@ struct RootView: View {
                 showOpeningQuote = true
                 Task {
                     await HealthService.shared.syncIfEnabled(context: context)
-                    await GoogleHealth.autoSyncIfNeeded(context: context)
+                    await GoogleHealth.autoSyncIfNeeded(context: context, minInterval: 60)
                     WidgetSnapshotWriter.write(context: context)
-                }
-                Task {
-                    try? await Task.sleep(for: .seconds(2.8))
-                    withAnimation(.easeOut(duration: 0.45)) { showOpeningQuote = false }
                 }
             }
             if faceLock { await unlock() }
+        }
+        .task(id: showOpeningQuote) {
+            guard showOpeningQuote else { return }
+            do {
+                try await Task.sleep(for: .seconds(2.2))
+                await MainActor.run {
+                    withAnimation(.easeOut(duration: 0.35)) { showOpeningQuote = false }
+                }
+            } catch {
+                // Cancelled early by user tap or view lifecycle.
+            }
         }
         .onChange(of: profiles.first?.onboarded == true) { _, ready in
             if ready {
@@ -94,12 +101,15 @@ struct RootView: View {
             }
         }
         .onChange(of: phase) { _, newPhase in
-            if newPhase == .background { unlocked = false }
+            if newPhase == .background {
+                unlocked = false
+                showOpeningQuote = false
+            }
             if newPhase == .active, profiles.first?.onboarded == true {
                 StepsService.shared.start()
                 Task {
                     await HealthService.shared.syncIfEnabled(context: context)
-                    await GoogleHealth.autoSyncIfNeeded(context: context)
+                    await GoogleHealth.autoSyncIfNeeded(context: context, minInterval: 60)
                     GoalEngine.evaluate(context: context)
                     WidgetSnapshotWriter.write(context: context)
                     await CoachService.weeklyReviewIfDue(context: context)
@@ -198,7 +208,7 @@ struct MainTabs: View {
             Tab("Search", systemImage: "magnifyingglass", value: AppTab.search, role: .search) { GlobalSearchView() }
         }
         .tabBarMinimizeBehavior(.never)
-        // Anything that is not one of the three tabs opens as a sheet.
+        // Any route outside the main tab bar opens as a sheet.
         .onChange(of: router.tab) { old, new in
             guard !new.isTab else { return }
             screen = new
@@ -233,14 +243,15 @@ enum AppFont {
 struct DailyQuoteOpeningView: View {
     let quote: DailyQuote
     let dismiss: () -> Void
+    @State private var barProgress: CGFloat = 0
 
     var body: some View {
         ZStack {
-            Color.appCanvas.opacity(0.96).ignoresSafeArea()
+            Color.appCanvas.opacity(0.98).ignoresSafeArea()
             VStack(spacing: 22) {
                 Text(Date.now.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()).uppercased())
-                    .font(.system(size: 11, weight: .semibold, design: .rounded))
-                    .tracking(1.6)
+                    .font(.system(size: 11, weight: .semibold))
+                    .tracking(1.4)
                     .foregroundStyle(Color.inkSecondary)
 
                 Rectangle()
@@ -248,8 +259,7 @@ struct DailyQuoteOpeningView: View {
                     .frame(width: 36, height: 1)
 
                 Text("“\(quote.text)”")
-                    .font(.system(size: 22, weight: .regular, design: .serif))
-                    .italic()
+                    .font(.system(size: 22, weight: .regular))
                     .multilineTextAlignment(.center)
                     .lineSpacing(6)
                     .foregroundStyle(Color.ink)
@@ -267,16 +277,26 @@ struct DailyQuoteOpeningView: View {
                     }
                 }
 
-                Text("Tap anywhere to continue")
-                    .font(.caption)
-                    .foregroundStyle(Color.inkSecondary.opacity(0.55))
-                    .padding(.top, 20)
+                Capsule()
+                    .fill(Color.cardBorder)
+                    .frame(width: 96, height: 2.5)
+                    .overlay(alignment: .leading) {
+                        Capsule()
+                            .fill(Color.actionBlue)
+                            .frame(width: 96 * barProgress, height: 2.5)
+                    }
+                    .padding(.top, 16)
             }
         }
         .contentShape(.rect)
         .onTapGesture(perform: dismiss)
+        .onAppear {
+            withAnimation(.linear(duration: 2.1)) {
+                barProgress = 1
+            }
+        }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
-        .accessibilityHint("Tap to dismiss daily quote.")
+        .accessibilityHint("Dismisses automatically or tap to continue.")
     }
 }

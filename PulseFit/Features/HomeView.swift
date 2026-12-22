@@ -60,6 +60,7 @@ struct HomeView: View {
     private var profile: Profile? { profiles.first }
     private var units: Units { Units(metric: profile?.metric ?? true) }
     private var todayHealth: HealthDay? { healthDays.first { Calendar.current.isDateInToday($0.date) } }
+    private var liveSteps: Double { max(todayHealth?.steps ?? 0, Double(StepsService.shared.steps ?? 0)) }
     private var weekWorkouts: [Workout] { workouts.filter { $0.date > Date.now.addingTimeInterval(-7 * Analytics.day) } }
     private var streakDays: Int { Analytics.streak(workouts.map(\.date)) }
     private var sections: [DashboardSection] {
@@ -119,6 +120,13 @@ struct HomeView: View {
                 .frame(maxWidth: .infinity)
             }
             .pulseScreen()
+            .refreshable {
+                StepsService.shared.start()
+                await HealthService.shared.syncIfEnabled(context: context)
+                await GoogleHealth.autoSyncIfNeeded(context: context, minInterval: 0)
+                WidgetSnapshotWriter.write(context: context)
+                showToast("Health updated")
+            }
             .navigationTitle("Today")
             .navigationBarTitleDisplayMode(.large)
             .toolbar {
@@ -216,15 +224,15 @@ struct HomeView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 14)
-        .background(Color.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Color.cardBorder, lineWidth: 1))
+        .background(Color.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.cardBorder, lineWidth: 0.75))
     }
 
-    // MARK: - Hero Activity Rings (Steps, Calories, Protein)
+    // MARK: - Hero Activity Rings (Steps, Active Energy, Workouts)
 
     private var heroRings: some View {
-        let steps = todayHealth?.steps ?? 0
-        let stepGoal = profile?.stepGoal ?? 0
+        let steps = liveSteps
+        let stepGoal = profile?.stepGoal ?? 8000
         let burn = todayHealth?.activeKcal ?? 0
         let weekCount = Double(weekWorkouts.count)
         let weekGoal = Double(profile?.workoutsPerWeek ?? 3)
@@ -240,35 +248,28 @@ struct HomeView: View {
                         .foregroundStyle(Color.inkSecondary)
                 }
                 Spacer(minLength: 4)
-                if health.enabled && health.lastSync != nil {
+                if (health.enabled && health.lastSync != nil) || GoogleHealth.connected || (StepsService.shared.steps ?? 0) > 0 {
                     StatusPill(text: "Live", symbol: "heart.fill", color: .success)
                 }
             }
 
             if dynamicTypeSize.isAccessibilitySize {
                 VStack(spacing: 14) {
-                    ringRow("Steps", steps, stepGoal, "figure.walk", .success, Color(hex: 0x6EE7B7), unit: "")
-                    ringRow("Active", burn, 500, "flame.fill", .warning, Color(hex: 0xFBBF24), unit: "kcal")
-                    ringRow("Week", weekCount, weekGoal, "dumbbell.fill", .sleepAccent, Color(hex: 0xA5B4FC), unit: "")
+                    ringRow("Steps", steps, stepGoal, "figure.walk", .success, Color(hex: 0x30D158), unit: "")
+                    ringRow("Active", burn, 500, "flame.fill", .warning, Color(hex: 0xFF9F0A), unit: "kcal")
+                    ringRow("Week", weekCount, weekGoal, "dumbbell.fill", .sleepAccent, Color(hex: 0x5E5CE6), unit: "")
                 }
             } else {
                 HStack(spacing: 12) {
-                    ringColumn("Steps", steps, stepGoal, "figure.walk", .success, Color(hex: 0x6EE7B7), suffix: "")
-                    ringColumn("Active", burn, 500, "flame.fill", .warning, Color(hex: 0xFBBF24), suffix: "kcal")
-                    ringColumn("Week", weekCount, weekGoal, "dumbbell.fill", .sleepAccent, Color(hex: 0xA5B4FC), suffix: "")
+                    ringColumn("Steps", steps, stepGoal, "figure.walk", .success, Color(hex: 0x30D158), suffix: "")
+                    ringColumn("Active", burn, 500, "flame.fill", .warning, Color(hex: 0xFF9F0A), suffix: "kcal")
+                    ringColumn("Week", weekCount, weekGoal, "dumbbell.fill", .sleepAccent, Color(hex: 0x5E5CE6), suffix: "")
                 }
             }
         }
         .padding(18)
-        .background(
-            LinearGradient(
-                colors: [Color.surface, Color.elevatedSurface.opacity(0.65)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            ),
-            in: RoundedRectangle(cornerRadius: 24, style: .continuous)
-        )
-        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Color.cardBorder, lineWidth: 1))
+        .background(Color.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.cardBorder, lineWidth: 0.75))
     }
 
     private func ringColumn(
@@ -371,7 +372,7 @@ struct HomeView: View {
                 readinessTile(
                     title: "Resting HR",
                     value: rhr > 0 ? "\(rhr.clean) bpm" : "—",
-                    subtitle: extras.hrvMs > 0 ? "HRV \(extras.hrvMs.clean) ms" : (rhr > 0 ? "From Apple Health" : "No HR data"),
+                    subtitle: extras.hrvMs > 0 ? "HRV \(extras.hrvMs.clean) ms" : (rhr > 0 ? "Latest resting avg" : "No HR data"),
                     symbol: "waveform.path.ecg",
                     accent: .healthAccent
                 )
@@ -439,8 +440,8 @@ struct HomeView: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Color.cardBorder, lineWidth: 1))
+        .background(Color.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.cardBorder, lineWidth: 0.75))
 
         if isEmptyLink {
             NavigationLink { HealthHubView() } label: { tileContent }
@@ -557,8 +558,8 @@ struct HomeView: View {
             tap { HealthHubView() } label: { LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: cols), spacing: 12) {
                 StatCard(
                     title: "Steps",
-                    value: dash(todayHealth?.steps),
-                    detail: "goal \((profile?.stepGoal ?? 0).clean)",
+                    value: dash(liveSteps),
+                    detail: "goal \((profile?.stepGoal ?? 8000).clean)",
                     symbol: "figure.walk",
                     palette: .mint
                 )
@@ -745,6 +746,8 @@ struct HomeView: View {
             link("Goals & Badges", "trophy.fill", CardPalette.solar.tileColor) { GoalsView() }
             Divider()
             link("Apple Health Hub", "heart.fill", CardPalette.health.tileColor) { HealthHubView() }
+            Divider()
+            link("Google Health", "waveform.path.ecg", CardPalette.ocean.tileColor) { GoogleHealthSettings() }
             Divider()
             link("Timeline & Search", "clock.arrow.circlepath", CardPalette.ocean.tileColor) { HistoryScreen() }
         }

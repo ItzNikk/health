@@ -8,10 +8,10 @@ struct Avatar: View {
 
     var body: some View {
         Text(String(name.first ?? "P").uppercased())
-            .font(.system(size: size * 0.45, weight: .medium))
-            .foregroundStyle(.white)
+            .font(.system(size: size * 0.42, weight: .semibold))
+            .foregroundStyle(Color.onOwnContent)
             .frame(width: size, height: size)
-            .background(Color(hex: 0x6E46B8), in: .circle)
+            .background(Color.ownContent, in: .circle)
             .accessibilityHidden(true)
     }
 }
@@ -117,9 +117,8 @@ struct WorkoutFeed: View {
         }
         .multilineTextAlignment(.leading)
         .foregroundStyle(Color.ink)
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.surface)
+        .colorfulCard(.neutral, cornerRadius: 18, padding: 16)
+        .padding(.horizontal, 16)
     }
 
     private func stat(_ title: String, _ value: String) -> some View {
@@ -247,10 +246,12 @@ struct ProfileView: View {
 
     private func tile(_ title: String, _ symbol: String) -> some View {
         Label(title, systemImage: symbol)
+            .font(.cardTitle)
             .foregroundStyle(Color.ink)
-            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
             .padding(.horizontal, 14)
-            .background(Color.surface, in: .rect(cornerRadius: 10))
+            .background(Color.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.cardBorder, lineWidth: 0.75))
     }
 }
 

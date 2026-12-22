@@ -12,6 +12,7 @@ struct HealthHubView: View {
 
     private var health: HealthService { .shared }
     private var today: HealthDay? { healthDays.first { Calendar.current.isDateInToday($0.date) } }
+    private var liveSteps: Double { max(today?.steps ?? 0, Double(StepsService.shared.steps ?? 0)) }
     private var extras: HealthExtraDay { health.todayExtras }
 
     var body: some View {
@@ -57,6 +58,12 @@ struct HealthHubView: View {
             .frame(maxWidth: .infinity)
         }
         .pulseScreen(mood: .golden)
+        .refreshable {
+            StepsService.shared.start()
+            await health.sync(context: context, days: 90)
+            await GoogleHealth.autoSyncIfNeeded(context: context, minInterval: 0)
+            WidgetSnapshotWriter.write(context: context)
+        }
         .navigationTitle("Apple Health")
         .navigationBarTitleDisplayMode(.large)
         .overlay(CelebrationBurst(trigger: syncBurst))
@@ -72,23 +79,25 @@ struct HealthHubView: View {
     // MARK: - Hero Banner
 
     private var heroBanner: some View {
-        let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
         return VStack(alignment: .leading, spacing: 16) {
             AdaptiveStack(alignment: .leading, spacing: 12) {
-                Image(systemName: health.syncing ? "arrow.triangle.2.circlepath" : "heart.fill")
-                    .font(.symbolHero)
-                    .foregroundStyle(.white)
-                    .symbolEffect(.pulse, isActive: heartPulse && !reduceMotion && !health.syncing)
-                    .symbolEffect(.rotate, isActive: health.syncing && !reduceMotion)
-                    .accessibilityHidden(true)
+                IconTile(
+                    systemImage: health.syncing ? "arrow.triangle.2.circlepath" : "heart.fill",
+                    color: .healthAccent,
+                    size: 46,
+                    symbolScale: 0.52
+                )
+                .symbolEffect(.pulse, isActive: heartPulse && !reduceMotion && !health.syncing)
+                .symbolEffect(.rotate, isActive: health.syncing && !reduceMotion)
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text(health.enabled ? "Apple Health Connected" : "Connect Apple Health")
                         .font(.detailTitle)
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Color.ink)
                     Text(health.syncing ? "Reading your latest trends…" : health.status)
                         .font(.cardDetail)
-                        .foregroundStyle(Color.white.opacity(0.92))
+                        .foregroundStyle(Color.inkSecondary)
                 }
             }
 
@@ -99,7 +108,7 @@ struct HealthHubView: View {
                 )
                 bannerChip(
                     symbol: "arrow.up.circle.fill",
-                    text: "\(health.authorizedWriteCount)/\(HealthCategory.writableCases.count) writes allowed"
+                    text: "\(health.authorizedWriteCount)/\(HealthCategory.writableCases.count) writes"
                 )
             }
             .dynamicTypeSize(...DynamicTypeSize.accessibility1)
@@ -107,7 +116,7 @@ struct HealthHubView: View {
             if !health.cache.lastWriteSummary.isEmpty {
                 Label(health.cache.lastWriteSummary, systemImage: "checkmark.seal.fill")
                     .font(.note)
-                    .foregroundStyle(Color.white.opacity(0.94))
+                    .foregroundStyle(Color.inkSecondary)
             }
 
             AdaptiveStack(alignment: .leading, spacing: 10) {
@@ -127,13 +136,14 @@ struct HealthHubView: View {
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(.white)
-                .foregroundStyle(Color(hex: 0xB31942))
+                .buttonBorderShape(.capsule)
+                .tint(.actionBlue)
                 .disabled(health.syncing)
 
                 Button {
                     Task {
                         await health.sync(context: context, days: 90)
+                        await GoogleHealth.autoSyncIfNeeded(context: context, minInterval: 0)
                         withAnimation(.smooth(duration: 0.25)) {
                             message = "Synced \(health.lastReadCount) data point(s) from the last 90 days."
                         }
@@ -145,22 +155,14 @@ struct HealthHubView: View {
                         .frame(minHeight: 44)
                 }
                 .buttonStyle(.bordered)
-                .tint(.white)
-                .disabled(health.syncing || !health.enabled)
+                .buttonBorderShape(.capsule)
+                .disabled(health.syncing)
             }
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            LinearGradient(
-                colors: [Color(hex: 0xBE123C), Color(hex: 0xE11D48), Color(hex: 0xF97316)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            ),
-            in: shape
-        )
-        .overlay(shape.strokeBorder(Color.white.opacity(0.24), lineWidth: 1))
-        .shadow(color: Color(hex: 0xBE123C).opacity(0.28), radius: 16, x: 0, y: 8)
+        .background(Color.surface, in: shape)
+        .overlay(shape.strokeBorder(Color.cardBorder, lineWidth: 0.75))
     }
 
     private func bannerChip(symbol: String, text: String) -> some View {
@@ -168,10 +170,10 @@ struct HealthHubView: View {
             Image(systemName: symbol).font(.caption2).accessibilityHidden(true)
             Text(text).font(.badge)
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(Color.inkSecondary)
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
-        .background(Color.black.opacity(0.20), in: .capsule)
+        .background(Color.elevatedSurface, in: .capsule)
     }
 
     // MARK: - Live Snapshot
@@ -183,7 +185,7 @@ struct HealthHubView: View {
                 columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: dynamicTypeSize.isAccessibilitySize ? 1 : 2),
                 spacing: 12
             ) {
-                StatCard(title: "Steps", value: formatValue(today?.steps), detail: "Walking & running", symbol: "figure.walk", palette: .mint)
+                StatCard(title: "Steps", value: formatValue(liveSteps), detail: "Live motion & synced", symbol: "figure.walk", palette: .mint)
                 StatCard(title: "Active Energy", value: formatValue(today?.activeKcal, unit: "kcal"), detail: "Rest \(formatValue(today?.restingKcal, unit: "kcal"))", symbol: "flame.fill", palette: .sunset)
                 StatCard(title: "Distance", value: formatValue(today?.distanceKm, unit: "km"), detail: "Covered today", symbol: "figure.run", palette: .ocean)
                 StatCard(title: "Sleep", value: formatValue(today?.sleepHours, unit: "h"), detail: "Night ending today", symbol: "bed.double.fill", palette: .lavender)
