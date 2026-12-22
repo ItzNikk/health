@@ -20,10 +20,6 @@ enum HealthCategory: String, CaseIterable, Identifiable, Sendable {
     case height = "Height"
     case bodyFat = "Body fat"
     case muscleMass = "Lean body mass"
-    case dietaryEnergy = "Dietary calories"
-    case dietaryProtein = "Protein"
-    case dietaryCarbs = "Carbs"
-    case dietaryFat = "Fat"
     case workouts = "Workouts"
 
     var id: String { rawValue }
@@ -45,10 +41,6 @@ enum HealthCategory: String, CaseIterable, Identifiable, Sendable {
         case .height: "ruler.fill"
         case .bodyFat: "percent"
         case .muscleMass: "figure.strengthtraining.traditional"
-        case .dietaryEnergy: "fork.knife"
-        case .dietaryProtein: "fish.fill"
-        case .dietaryCarbs: "leaf.fill"
-        case .dietaryFat: "circle.hexagongrid.fill"
         case .workouts: "figure.run"
         }
     }
@@ -63,7 +55,6 @@ enum HealthCategory: String, CaseIterable, Identifiable, Sendable {
         case .heartRate, .restingHR: .health
         case .weight, .muscleMass: .indigo
         case .height, .bodyFat: .berry
-        case .dietaryEnergy, .dietaryProtein, .dietaryCarbs, .dietaryFat: .coral
         case .workouts: .sunset
         }
     }
@@ -85,10 +76,6 @@ enum HealthCategory: String, CaseIterable, Identifiable, Sendable {
         case .height: HKQuantityType(.height)
         case .bodyFat: HKQuantityType(.bodyFatPercentage)
         case .muscleMass: HKQuantityType(.leanBodyMass)
-        case .dietaryEnergy: HKQuantityType(.dietaryEnergyConsumed)
-        case .dietaryProtein: HKQuantityType(.dietaryProtein)
-        case .dietaryCarbs: HKQuantityType(.dietaryCarbohydrates)
-        case .dietaryFat: HKQuantityType(.dietaryFatTotal)
         case .workouts: HKObjectType.workoutType()
         }
     }
@@ -99,10 +86,6 @@ enum HealthCategory: String, CaseIterable, Identifiable, Sendable {
         case .height: HKQuantityType(.height)
         case .bodyFat: HKQuantityType(.bodyFatPercentage)
         case .muscleMass: HKQuantityType(.leanBodyMass)
-        case .dietaryEnergy: HKQuantityType(.dietaryEnergyConsumed)
-        case .dietaryProtein: HKQuantityType(.dietaryProtein)
-        case .dietaryCarbs: HKQuantityType(.dietaryCarbohydrates)
-        case .dietaryFat: HKQuantityType(.dietaryFatTotal)
         case .workouts: HKObjectType.workoutType()
         case .distance: HKQuantityType(.distanceWalkingRunning)
         case .activeEnergy: HKQuantityType(.activeEnergyBurned)
@@ -127,7 +110,6 @@ enum HealthCategory: String, CaseIterable, Identifiable, Sendable {
     static var writableCases: [HealthCategory] {
         [
             .weight, .height, .bodyFat, .muscleMass,
-            .dietaryEnergy, .dietaryProtein, .dietaryCarbs, .dietaryFat,
             .workouts, .activeEnergy, .distance
         ]
     }
@@ -408,11 +390,7 @@ final class HealthService {
         let extraTotals: [(HKQuantityTypeIdentifier, HKUnit, WritableKeyPath<HealthExtraDay, Double>, HKStatisticsOptions)] = [
             (.flightsClimbed, .count(), \.flights, .cumulativeSum),
             (.appleStandTime, .minute(), \.standMinutes, .cumulativeSum),
-            (.heartRateVariabilitySDNN, .secondUnit(with: .milli), \.hrvMs, .discreteAverage),
-            (.dietaryEnergyConsumed, .kilocalorie(), \.dietaryKcal, .cumulativeSum),
-            (.dietaryProtein, .gram(), \.proteinG, .cumulativeSum),
-            (.dietaryCarbohydrates, .gram(), \.carbsG, .cumulativeSum),
-            (.dietaryFatTotal, .gram(), \.fatG, .cumulativeSum)
+            (.heartRateVariabilitySDNN, .secondUnit(with: .milli), \.hrvMs, .discreteAverage)
         ]
 
         for (identifier, unit, path, options) in extraTotals {
@@ -610,31 +588,6 @@ final class HealthService {
             status = "Couldn't save \(type.lowercased())"
             record(.info, "\(type) write failed: \(error.localizedDescription)")
             return nil
-        }
-    }
-
-    func writeNutrition(kcal: Double, protein: Double, carbs: Double, fat: Double, name: String, date: Date = .now) async {
-        guard isAvailable, writes, autoWriteNutrition else { return }
-        var toSave: [HKQuantitySample] = []
-        if kcal > 0 {
-            toSave.append(HKQuantitySample(type: HKQuantityType(.dietaryEnergyConsumed), quantity: HKQuantity(unit: .kilocalorie(), doubleValue: kcal), start: date, end: date))
-        }
-        if protein > 0 {
-            toSave.append(HKQuantitySample(type: HKQuantityType(.dietaryProtein), quantity: HKQuantity(unit: .gram(), doubleValue: protein), start: date, end: date))
-        }
-        if carbs > 0 {
-            toSave.append(HKQuantitySample(type: HKQuantityType(.dietaryCarbohydrates), quantity: HKQuantity(unit: .gram(), doubleValue: carbs), start: date, end: date))
-        }
-        if fat > 0 {
-            toSave.append(HKQuantitySample(type: HKQuantityType(.dietaryFatTotal), quantity: HKQuantity(unit: .gram(), doubleValue: fat), start: date, end: date))
-        }
-        guard !toSave.isEmpty else { return }
-        do {
-            try await store.save(toSave)
-            noteWrite("Saved meal \(name) (\(kcal.clean) kcal)")
-        } catch {
-            status = "Couldn't save meal"
-            record(.info, "Meal write failed: \(error.localizedDescription)")
         }
     }
 

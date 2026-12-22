@@ -53,7 +53,7 @@ private enum SupersetStyle {
     }
 }
 
-private extension SetType {
+extension SetType {
     var next: SetType {
         switch self {
         case .warmup: .working
@@ -82,7 +82,7 @@ private extension SetType {
     }
 }
 
-private func workingSetNumbers(for sets: [SetLog]) -> [Int] {
+func workingSetNumbers(for sets: [SetLog]) -> [Int] {
     var count = 0
     return sets.map { set in
         if set.type == .working {
@@ -400,7 +400,7 @@ struct WorkoutsView: View {
                                 name: ex.name,
                                 muscle: ex.muscle,
                                 notes: ex.notes,
-                                sets: ex.sets.map { SetLog(reps: $0.reps, kg: $0.kg, done: false, type: $0.type, rpe: $0.rpe) },
+                                sets: ex.sets.map { $0.fresh() },
                                 supersetGroup: ex.supersetGroup,
                                 restSeconds: ex.restSeconds
                             )
@@ -633,6 +633,8 @@ struct WorkoutDetail: View {
     @Query(sort: \Workout.date, order: .reverse) private var workouts: [Workout]
     let workout: Workout
     @State private var confirmDelete = false
+    @State private var editingWorkout = false
+    @State private var savedRoutine = false
 
     private var units: Units { Units(metric: profiles.first?.metric ?? true) }
     private var earlierWorkouts: [Workout] { workouts.filter { $0.date < workout.date } }
@@ -688,9 +690,20 @@ struct WorkoutDetail: View {
         .navigationTitle(workout.name)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button("Delete", systemImage: "trash", role: .destructive) { confirmDelete = true }
+                Menu("Options", systemImage: "ellipsis.circle") {
+                    Button("Edit Workout", systemImage: "pencil") { editingWorkout = true }
+                    Button("Save as Routine", systemImage: "list.bullet.clipboard") {
+                        let copy = workout.exercises.map { e in var e = e; e.sets = e.sets.map { $0.fresh() }; return e }
+                        context.insert(Routine(name: workout.name, exercises: copy))
+                        try? context.save()
+                        savedRoutine = true
+                    }
+                    Button("Delete", systemImage: "trash", role: .destructive) { confirmDelete = true }
+                }
             }
         }
+        .sheet(isPresented: $editingWorkout) { WorkoutEditSheet(workout: workout, units: units) }
+        .alert("Routine saved", isPresented: $savedRoutine) {}
         .confirmationDialog("Delete this workout?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete Workout", role: .destructive) {
                 context.delete(workout)
@@ -721,9 +734,15 @@ struct WorkoutDetail: View {
                 AdaptiveStack(alignment: .leading, spacing: 8) {
                     IconTile(systemImage: "dumbbell.fill", color: palette.tileColor, size: 28)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(exercise.name)
-                            .font(.sectionTitle)
-                            .foregroundStyle(Color.ink)
+                        NavigationLink {
+                            ExerciseDetailView(name: exercise.name)
+                        } label: {
+                            Text("\(exercise.name) ›")
+                                .font(.sectionTitle)
+                                .foregroundStyle(CardPalette.indigo.accent)
+                                .multilineTextAlignment(.leading)
+                        }
+                        .buttonStyle(.plain)
                         if let group = exercise.supersetGroup, let color = supersetColor {
                             Text("Superset \(SupersetStyle.label(for: group))")
                                 .font(.caption2.weight(.semibold))
@@ -758,12 +777,7 @@ struct WorkoutDetail: View {
                                     .frame(width: 26, height: 24)
                                     .background(set.type.tintColor, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
 
-                                Text(units.weightText(set.kg))
-                                    .font(.rowDetail)
-                                    .foregroundStyle(Color.ink)
-                                Text("×")
-                                    .foregroundStyle(Color.inkSecondary)
-                                Text("\(set.reps) reps")
+                                Text(set.summary(.of(exercise.name), units))
                                     .font(.rowDetail)
                                     .foregroundStyle(Color.ink)
 
@@ -826,6 +840,9 @@ struct WorkoutEditor: View {
     @State private var defaultRestSeconds = 90
     @State private var setChecks = 0
     @State private var prTrigger = 0
+    @State private var detail: ExerciseRef?
+    @State private var replacing: UUID?
+    @State private var showingPlates = false
 
     private var timer: RestTimerService { .shared }
     private var health: HealthService { .shared }
@@ -891,16 +908,21 @@ struct WorkoutEditor: View {
                 }
             }
             .safeAreaInset(edge: .bottom) { restBar }
-            .sheet(isPresented: $picking) {
+            .sheet(item: $detail) { ExerciseDetailSheet(name: $0.name) }
+            .sheet(isPresented: $showingPlates) { PlateCalculator(metric: units.metric) }
+            .sheet(isPresented: $picking, onDismiss: { replacing = nil }) {
                 ExercisePicker { newExercise in
                     var ex = newExercise
                     ex.restSeconds = ex.restSeconds ?? defaultRestSeconds
                     if let last = lastLog(ex.name) {
-                        ex.sets = last.sets.map {
-                            SetLog(reps: $0.reps, kg: $0.kg, done: false, type: $0.type, rpe: nil)
-                        }
+                        ex.sets = last.sets.map { $0.fresh() }
                     }
-                    exercises.append(ex)
+                    if let replacing, let i = exercises.firstIndex(where: { $0.id == replacing }) {
+                        ex.supersetGroup = exercises[i].supersetGroup
+                        exercises[i] = ex
+                    } else {
+                        exercises.append(ex)
+                    }
                 }
             }
             .confirmationDialog("Discard this workout?", isPresented: $confirmDiscard, titleVisibility: .visible) {
@@ -928,15 +950,7 @@ struct WorkoutEditor: View {
                 exercises = routine.exercises.map { planned in
                     var copy = planned
                     copy.restSeconds = copy.restSeconds ?? defaultRestSeconds
-                    if let last = lastLog(planned.name) {
-                        copy.sets = last.sets.map {
-                            SetLog(reps: $0.reps, kg: $0.kg, done: false, type: $0.type, rpe: nil)
-                        }
-                    } else {
-                        copy.sets = copy.sets.map {
-                            SetLog(reps: $0.reps, kg: $0.kg, done: false, type: $0.type, rpe: nil)
-                        }
-                    }
+                    copy.sets = (lastLog(planned.name)?.sets ?? copy.sets).map { $0.fresh() }
                     return copy
                 }
             }
@@ -1018,32 +1032,13 @@ struct WorkoutEditor: View {
         let suggestion = Analytics.overloadSuggestion(last: prevExercise?.sets ?? [])
 
         return Section {
-            // Table Header
-            HStack(spacing: 6) {
-                Text("SET")
-                    .frame(width: 34, alignment: .center)
-                Text("PREV")
-                    .frame(maxWidth: .infinity, alignment: .center)
-                Text(units.weight.uppercased())
-                    .frame(width: 72, alignment: .center)
-                Text("REPS")
-                    .frame(width: 58, alignment: .center)
-                Image(systemName: "checkmark")
-                    .frame(width: 34, alignment: .center)
-            }
-            .font(.caption2.weight(.bold))
-            .foregroundStyle(Color.inkSecondary)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .background(Color.surface)
-            .overlay(alignment: .leading) {
-                if let bar = supersetColor {
-                    Rectangle().fill(bar).frame(width: 4)
+            SetHeader(type: .of(exValue.name), units: units)
+                .overlay(alignment: .leading) {
+                    if let bar = supersetColor { Rectangle().fill(bar).frame(width: 4) }
                 }
-            }
-            .listRowInsets(EdgeInsets())
-            .listRowBackground(Color.clear)
-            .listRowSeparator(.hidden)
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
 
             // Set Rows with Swipe-to-Delete
             ForEach(exercise.sets) { $set in
@@ -1052,89 +1047,13 @@ struct WorkoutEditor: View {
                 let isPR = set.done && Analytics.isPR(set: set, exerciseName: exValue.name, history: history)
                 let rowSetID = set.id
 
-                HStack(spacing: 6) {
-                    // Tappable Set Type badge
-                    Button {
-                        withAnimation(.snappy(duration: 0.18)) {
-                            set.type = set.type.next
-                        }
+                SetRow(set: $set, type: .of(exValue.name), number: workingNums[index], previous: prevText, isPR: isPR, units: units) {
+                    if set.done {
+                        if Analytics.isPR(set: set, exerciseName: exValue.name, history: history) { prTrigger += 1 } else { setChecks += 1 }
+                        timer.start(seconds: restForExercise, exerciseName: exValue.name, workoutName: name.isEmpty ? "Workout" : name)
+                    } else {
                         setChecks += 1
-                    } label: {
-                        Text(set.type.displayCode(workingIndex: workingNums[index]))
-                            .font(.caption.weight(.bold).monospacedDigit())
-                            .foregroundStyle(.white)
-                            .frame(width: 30, height: 30)
-                            .background(set.type.tintColor, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     }
-                    .buttonStyle(.plain)
-                    .frame(width: 34)
-                    .accessibilityLabel("Set type \(set.type.label), tap to change")
-
-                    // Previous session value
-                    Text(prevText)
-                        .font(.caption.weight(.medium).monospacedDigit())
-                        .foregroundStyle(Color.inkSecondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                        .frame(maxWidth: .infinity, alignment: .center)
-
-                    // Weight input
-                    TextField(
-                        "0",
-                        value: Binding(
-                            get: { units.show(kg: set.kg) },
-                            set: { set.kg = units.kg(max($0, 0)) }
-                        ),
-                        format: .number.precision(.fractionLength(0...1))
-                    )
-                    .keyboardType(.decimalPad)
-                    .multilineTextAlignment(.center)
-                    .font(.subheadline.weight(.semibold).monospacedDigit())
-                    .padding(.vertical, 6)
-                    .frame(width: 72)
-                    .background(Color.elevatedSurface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-
-                    // Reps input
-                    TextField("0", value: $set.reps, format: .number)
-                        .keyboardType(.numberPad)
-                        .multilineTextAlignment(.center)
-                        .font(.subheadline.weight(.semibold).monospacedDigit())
-                        .padding(.vertical, 6)
-                        .frame(width: 58)
-                        .background(Color.elevatedSurface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-
-                    // Done checkmark
-                    Button {
-                        withAnimation(.spring(duration: 0.25, bounce: 0.4)) {
-                            set.done.toggle()
-                        }
-                        if set.done {
-                            if Analytics.isPR(set: set, exerciseName: exValue.name, history: history) {
-                                prTrigger += 1
-                            } else {
-                                setChecks += 1
-                            }
-                            timer.start(
-                                seconds: restForExercise,
-                                exerciseName: exValue.name,
-                                workoutName: name.isEmpty ? "Workout" : name
-                            )
-                        } else {
-                            setChecks += 1
-                        }
-                    } label: {
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .fill(set.done ? (isPR ? Color(hex: 0xFBBF24) : Color(hex: 0x34D399)) : Color.elevatedSurface)
-                            Image(systemName: set.done ? (isPR ? "trophy.fill" : "checkmark") : "checkmark")
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(set.done ? Color(hex: 0x090A0F) : Color.inkSecondary)
-                        }
-                        .frame(width: 32, height: 30)
-                    }
-                    .buttonStyle(.plain)
-                    .frame(width: 34)
-                    .accessibilityLabel(set.done ? (isPR ? "Personal record completed" : "Set completed") : "Mark set done")
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 7)
@@ -1173,7 +1092,7 @@ struct WorkoutEditor: View {
                     let last = exercise.wrappedValue.sets.last
                     withAnimation(.snappy(duration: 0.2)) {
                         exercise.wrappedValue.sets.append(
-                            SetLog(reps: last?.reps ?? 10, kg: last?.kg ?? 0, done: false, type: .working)
+                            { var s = last?.fresh() ?? SetLog(); s.type = .working; return s }()
                         )
                     }
                 } label: {
@@ -1200,9 +1119,13 @@ struct WorkoutEditor: View {
                 HStack(spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 6) {
-                            Text(exValue.name)
-                                .font(.sectionTitle)
-                                .foregroundStyle(Color.ink)
+                            Button { detail = ExerciseRef(name: exValue.name) } label: {
+                                Text(exValue.name)
+                                    .font(.sectionTitle)
+                                    .foregroundStyle(CardPalette.indigo.accent)
+                                    .multilineTextAlignment(.leading)
+                            }
+                            .buttonStyle(.plain)
                             if let group = exValue.supersetGroup, let color = supersetColor {
                                 Text("SS \(SupersetStyle.label(for: group))")
                                     .font(.caption2.weight(.bold))
@@ -1256,6 +1179,15 @@ struct WorkoutEditor: View {
                         }
 
                         Divider()
+                        Button("Replace Exercise", systemImage: "arrow.triangle.2.circlepath") { replacing = exValue.id; picking = true }
+                        Button("Move Up", systemImage: "arrow.up") { move(exValue.id, by: -1) }
+                        Button("Move Down", systemImage: "arrow.down") { move(exValue.id, by: 1) }
+                        Button("Add Warm-up Set", systemImage: "flame") {
+                            var warm = exercise.wrappedValue.sets.first?.fresh() ?? SetLog()
+                            warm.type = .warmup; warm.kg = (warm.kg * 0.5 / 2.5).rounded() * 2.5
+                            exercise.wrappedValue.sets.insert(warm, at: 0)
+                        }
+                        Button("Plate Calculator", systemImage: "circle.circle") { showingPlates = true }
 
                         Button("Remove Exercise", systemImage: "trash", role: .destructive) {
                             withAnimation(.smooth(duration: 0.2)) {
@@ -1271,7 +1203,7 @@ struct WorkoutEditor: View {
                     .accessibilityLabel("Options for \(exValue.name)")
                 }
 
-                if prevExercise != nil && !suggestion.isEmpty {
+                if prevExercise != nil && !suggestion.isEmpty && ExerciseType.of(exValue.name) == .weightReps {
                     Label(suggestion, systemImage: "sparkles")
                         .font(.caption)
                         .foregroundStyle(Color(hex: 0x34D399))
@@ -1373,8 +1305,15 @@ struct WorkoutEditor: View {
     private func previousSetText(_ previous: ExerciseLog?, index: Int) -> String {
         guard let previous, index < previous.sets.count else { return "—" }
         let set = previous.sets[index]
-        guard set.kg > 0 || set.reps > 0 else { return "—" }
-        return "\(units.show(kg: set.kg).clean)×\(set.reps)"
+        let type = ExerciseType.of(previous.name)
+        if type.usesTime { return (set.seconds ?? 0).clock }
+        if type.usesDistance { return "\((set.meters ?? 0).clean)m" }
+        return type.usesWeight ? "\(units.show(kg: set.kg).clean)×\(set.reps)" : "\(set.reps)"
+    }
+
+    private func move(_ id: UUID, by offset: Int) {
+        guard let i = exercises.firstIndex(where: { $0.id == id }), exercises.indices.contains(i + offset) else { return }
+        exercises.swapAt(i, i + offset)
     }
 
     private func save() {
@@ -1459,7 +1398,8 @@ struct RoutineEditor: View {
                                                 if newCount > exercise.sets.count {
                                                     let template = exercise.sets.last ?? SetLog()
                                                     while exercise.sets.count < newCount {
-                                                        exercise.sets.append(SetLog(reps: template.reps, kg: template.kg, done: false, type: .working))
+                                                        var next = template.fresh(); next.type = .working
+                                                        exercise.sets.append(next)
                                                     }
                                                 } else if newCount < exercise.sets.count && newCount >= 1 {
                                                     exercise.sets = Array(exercise.sets.prefix(newCount))

@@ -2,13 +2,12 @@ import SwiftUI
 import SwiftData
 
 enum DashboardSection: String, CaseIterable, Identifiable {
-    case weight, today, activity, streak, week, suggestions
+    case weight, activity, streak, week, suggestions
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .weight: "Weight and goal"
-        case .today: "Food and nutrition"
         case .activity: "Steps, energy, and sleep"
         case .streak: "Streak and consistency"
         case .week: "This week"
@@ -19,7 +18,6 @@ enum DashboardSection: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .weight: "scalemass.fill"
-        case .today: "fork.knife"
         case .activity: "figure.walk"
         case .streak: "flame.fill"
         case .week: "calendar.badge.clock"
@@ -30,7 +28,6 @@ enum DashboardSection: String, CaseIterable, Identifiable {
     var palette: CardPalette {
         switch self {
         case .weight: .indigo
-        case .today: .coral
         case .activity: .mint
         case .streak: .sunset
         case .week: .lavender
@@ -40,7 +37,7 @@ enum DashboardSection: String, CaseIterable, Identifiable {
 }
 
 enum QuickSheet: String, Identifiable {
-    case weight, measurement, workout, food, settings, customize
+    case weight, measurement, workout, settings, customize
     var id: String { rawValue }
 }
 
@@ -52,7 +49,6 @@ struct HomeView: View {
     @Query private var profiles: [Profile]
     @Query(sort: \WeightEntry.date) private var weights: [WeightEntry]
     @Query(sort: \Workout.date, order: .reverse) private var workouts: [Workout]
-    @Query private var food: [FoodEntry]
     @Query private var healthDays: [HealthDay]
 
     @State private var sheet: QuickSheet?
@@ -64,8 +60,6 @@ struct HomeView: View {
     private var profile: Profile? { profiles.first }
     private var units: Units { Units(metric: profile?.metric ?? true) }
     private var todayHealth: HealthDay? { healthDays.first { Calendar.current.isDateInToday($0.date) } }
-    private var todayKcal: Double { food.filter { Calendar.current.isDateInToday($0.date) }.reduce(0) { $0 + $1.kcal } }
-    private var todayProtein: Double { food.filter { Calendar.current.isDateInToday($0.date) }.reduce(0) { $0 + $1.protein } }
     private var weekWorkouts: [Workout] { workouts.filter { $0.date > Date.now.addingTimeInterval(-7 * Analytics.day) } }
     private var streakDays: Int { Analytics.streak(workouts.map(\.date)) }
     private var sections: [DashboardSection] {
@@ -231,8 +225,9 @@ struct HomeView: View {
     private var heroRings: some View {
         let steps = todayHealth?.steps ?? 0
         let stepGoal = profile?.stepGoal ?? 0
-        let kcalGoal = profile?.calorieGoal ?? 0
-        let proteinGoal = profile?.proteinGoal ?? 0
+        let burn = todayHealth?.activeKcal ?? 0
+        let weekCount = Double(weekWorkouts.count)
+        let weekGoal = Double(profile?.workoutsPerWeek ?? 3)
 
         return VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .firstTextBaseline) {
@@ -240,7 +235,7 @@ struct HomeView: View {
                     Text("Daily Activity")
                         .font(.sectionTitle)
                         .foregroundStyle(Color.ink)
-                    Text("Steps, calories, and protein")
+                    Text("Steps, energy, and workouts")
                         .font(.note)
                         .foregroundStyle(Color.inkSecondary)
                 }
@@ -253,14 +248,14 @@ struct HomeView: View {
             if dynamicTypeSize.isAccessibilitySize {
                 VStack(spacing: 14) {
                     ringRow("Steps", steps, stepGoal, "figure.walk", .success, Color(hex: 0x6EE7B7), unit: "")
-                    ringRow("Calories", todayKcal, kcalGoal, "flame.fill", .warning, Color(hex: 0xFBBF24), unit: "kcal")
-                    ringRow("Protein", todayProtein, proteinGoal, "fish.fill", .sleepAccent, Color(hex: 0xA5B4FC), unit: "g")
+                    ringRow("Active", burn, 500, "flame.fill", .warning, Color(hex: 0xFBBF24), unit: "kcal")
+                    ringRow("Week", weekCount, weekGoal, "dumbbell.fill", .sleepAccent, Color(hex: 0xA5B4FC), unit: "")
                 }
             } else {
                 HStack(spacing: 12) {
                     ringColumn("Steps", steps, stepGoal, "figure.walk", .success, Color(hex: 0x6EE7B7), suffix: "")
-                    ringColumn("Calories", todayKcal, kcalGoal, "flame.fill", .warning, Color(hex: 0xFBBF24), suffix: "kcal")
-                    ringColumn("Protein", todayProtein, proteinGoal, "fish.fill", .sleepAccent, Color(hex: 0xA5B4FC), suffix: "g")
+                    ringColumn("Active", burn, 500, "flame.fill", .warning, Color(hex: 0xFBBF24), suffix: "kcal")
+                    ringColumn("Week", weekCount, weekGoal, "dumbbell.fill", .sleepAccent, Color(hex: 0xA5B4FC), suffix: "")
                 }
             }
         }
@@ -464,7 +459,6 @@ struct HomeView: View {
                 HStack(spacing: 10) {
                     action("Weight", "scalemass.fill") { sheet = .weight }
                     action("Workout", "figure.run") { sheet = .workout }
-                    action("Meal", "fork.knife") { sheet = .food }
                     action("Measure", "ruler.fill") { sheet = .measurement }
                     action("Coach", "sparkles") { router.tab = .coach }
                 }
@@ -530,7 +524,7 @@ struct HomeView: View {
 
     private var healthSummaryText: String {
         if health.syncing { return "Syncing latest on-device data…" }
-        if !health.enabled { return "Tap to read & write weight, meals, and workouts." }
+        if !health.enabled { return "Tap to read & write weight and workouts." }
         if !health.cache.lastWriteSummary.isEmpty {
             return "\(health.status) · \(health.cache.lastWriteSummary)"
         }
@@ -557,30 +551,10 @@ struct HomeView: View {
     @ViewBuilder private func section(_ kind: DashboardSection) -> some View {
         switch kind {
         case .weight:
-            weightCard
-        case .today:
-            let cols = dynamicTypeSize.isAccessibilitySize ? 1 : 2
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: cols), spacing: 12) {
-                StatCard(
-                    title: "Calories",
-                    value: todayKcal > 0 ? "\(todayKcal.clean) kcal" : "—",
-                    detail: (profile?.calorieGoal ?? 0) > 0 ? "of \((profile?.calorieGoal ?? 0).clean) kcal" : "Set goal in Settings",
-                    symbol: "fork.knife",
-                    palette: .coral
-                )
-                StatCard(
-                    title: "Protein",
-                    value: todayProtein > 0 ? "\(todayProtein.clean) g" : "—",
-                    detail: (profile?.proteinGoal ?? 0) > 0 ? "of \((profile?.proteinGoal ?? 0).clean) g" : "Set goal in Settings",
-                    symbol: "fish.fill",
-                    palette: .indigo,
-                    badge: (profile?.proteinGoal ?? 0) > 0 && todayProtein >= (profile?.proteinGoal ?? 0) ? "Goal hit" : nil,
-                    badgeSymbol: "checkmark.circle.fill"
-                )
-            }
+            tap { WeightView() } label: { weightCard }
         case .activity:
             let cols = dynamicTypeSize.isAccessibilitySize ? 1 : 2
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: cols), spacing: 12) {
+            tap { HealthHubView() } label: { LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: cols), spacing: 12) {
                 StatCard(
                     title: "Steps",
                     value: dash(todayHealth?.steps),
@@ -595,10 +569,10 @@ struct HomeView: View {
                     symbol: "flame.fill",
                     palette: .sunset
                 )
-            }
+            } }
         case .streak:
             let cols = dynamicTypeSize.isAccessibilitySize ? 1 : 2
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: cols), spacing: 12) {
+            tap { HistoryScreen() } label: { LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: cols), spacing: 12) {
                 StatCard(
                     title: "Streak",
                     value: "\(streakDays) days",
@@ -613,13 +587,13 @@ struct HomeView: View {
                     symbol: "checkmark.seal.fill",
                     palette: .mint
                 )
-            }
+            } }
         case .week:
             let target = max(profile?.workoutsPerWeek ?? 3, 1)
             let progress = min(Double(weekWorkouts.count) / Double(target), 1)
             let minutes = weekWorkouts.reduce(0) { $0 + $1.minutes }
             let volume = weekWorkouts.reduce(0) { $0 + Analytics.volume($1.exercises) }
-            VStack(alignment: .leading, spacing: 12) {
+            tap { HistoryScreen() } label: { VStack(alignment: .leading, spacing: 12) {
                 AdaptiveStack(alignment: .leading, spacing: 10) {
                     if !dynamicTypeSize.isAccessibilitySize {
                         IconTile(systemImage: "calendar.badge.clock", color: CardPalette.lavender.tileColor, size: 30)
@@ -645,7 +619,7 @@ struct HomeView: View {
                         .foregroundStyle(Color.inkSecondary)
                 }
             }
-            .colorfulCard(.lavender)
+            .colorfulCard(.lavender) }
         case .suggestions:
             VStack(alignment: .leading, spacing: 10) {
                 AdaptiveStack(alignment: .leading, spacing: 10) {
@@ -671,6 +645,11 @@ struct HomeView: View {
             }
             .colorfulCard(.solar)
         }
+    }
+
+    private func tap<D: View, L: View>(@ViewBuilder _ destination: @escaping () -> D, @ViewBuilder label: () -> L) -> some View {
+        NavigationLink(destination: destination, label: label)
+            .buttonStyle(PressableStyle())
     }
 
     private func dash(_ value: Double?) -> String {
@@ -737,8 +716,6 @@ struct HomeView: View {
 
     private var suggestions: [String] {
         var list: [String] = []
-        let proteinLeft = (profile?.proteinGoal ?? 0) - todayProtein
-        if proteinLeft > 10 { list.append("\(proteinLeft.clean) g of protein left for today's goal.") }
         if weights.last.map({ !Calendar.current.isDateInToday($0.date) }) ?? true {
             list.append("Weigh in under similar conditions to keep your trend accurate.")
         }
@@ -764,8 +741,6 @@ struct HomeView: View {
             link("Weight History", "chart.line.uptrend.xyaxis", CardPalette.indigo.tileColor) { WeightView() }
             Divider()
             link("Measurements & Photos", "ruler.fill", CardPalette.berry.tileColor) { MeasurementsView() }
-            Divider()
-            link("Nutrition & Meals", "fork.knife", CardPalette.coral.tileColor) { NutritionView() }
             Divider()
             link("Goals & Badges", "trophy.fill", CardPalette.solar.tileColor) { GoalsView() }
             Divider()
@@ -804,7 +779,6 @@ struct HomeView: View {
         case .weight: LogWeightSheet()
         case .measurement: LogMeasurementSheet()
         case .workout: WorkoutEditor(routine: nil)
-        case .food: FoodSheet()
         case .settings: SettingsView()
         case .customize: CustomizeView()
         }
@@ -856,5 +830,14 @@ struct CustomizeView: View {
                 order = shown + DashboardSection.allCases.filter { !shown.contains($0) }
             }
         }
+    }
+}
+
+struct PressableStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .contentShape(.rect)
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(.snappy(duration: 0.15), value: configuration.isPressed)
     }
 }

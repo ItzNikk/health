@@ -35,10 +35,6 @@ struct PulseFitTimelineProvider: TimelineProvider {
             snapshot: WidgetSnapshot(
                 steps: 6420,
                 stepGoal: 8000,
-                calories: 1650,
-                calorieGoal: 2200,
-                protein: 98,
-                proteinGoal: 120,
                 weightKg: 72.4,
                 goalWeightKg: 70.0,
                 streakDays: 5,
@@ -81,7 +77,7 @@ struct DailyProgressWidgetView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Label("\(Int(snap.steps)) steps", systemImage: "figure.walk")
                     .font(.caption.bold())
-                Text("\(Int(snap.calories)) kcal · \(Int(snap.protein))g protein")
+                Text("\(snap.weekWorkouts)/\(snap.weeklyTarget) workouts")
                     .font(.caption2)
                 if snap.streakDays > 0 {
                     Text("\(snap.streakDays)-day streak")
@@ -107,8 +103,7 @@ struct DailyProgressWidgetView: View {
                 }
                 HStack(spacing: 12) {
                     metricBar("Steps", value: "\(Int(snap.steps))", goal: "\(Int(snap.stepGoal))", progress: snap.stepProgress, color: WidgetPalette.emerald)
-                    metricBar("Protein", value: "\(Int(snap.protein))g", goal: "\(Int(snap.proteinGoal))g", progress: snap.proteinProgress, color: WidgetPalette.indigo)
-                    metricBar("Calories", value: "\(Int(snap.calories))", goal: "\(Int(snap.calorieGoal))", progress: snap.calorieProgress, color: WidgetPalette.coral)
+                    metricBar("Workouts", value: "\(snap.weekWorkouts)", goal: "\(snap.weeklyTarget)", progress: min(Double(snap.weekWorkouts) / Double(max(snap.weeklyTarget, 1)), 1), color: WidgetPalette.indigo)
                 }
             }
             .foregroundStyle(.white)
@@ -136,7 +131,7 @@ struct DailyProgressWidgetView: View {
                 ProgressView(value: snap.stepProgress)
                     .tint(WidgetPalette.emerald)
                 HStack {
-                    Text("\(Int(snap.protein))g P")
+                    Text("\(snap.weekWorkouts) workouts")
                         .foregroundStyle(WidgetPalette.indigo)
                     Spacer()
                     Text("\(Int(snap.calories)) kcal")

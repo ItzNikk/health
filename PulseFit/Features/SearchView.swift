@@ -6,7 +6,6 @@ struct GlobalSearchView: View {
     @Query private var profiles: [Profile]
     @Query(sort: \Workout.date, order: .reverse) private var workouts: [Workout]
     @Query(sort: \WeightEntry.date, order: .reverse) private var weights: [WeightEntry]
-    @Query(sort: \FoodEntry.date, order: .reverse) private var food: [FoodEntry]
     @Query(sort: \MeasurementEntry.date, order: .reverse) private var measurements: [MeasurementEntry]
     @Query(sort: \Goal.created, order: .reverse) private var goals: [Goal]
     @Query(sort: \ChatThread.created, order: .reverse) private var threads: [ChatThread]
@@ -17,7 +16,6 @@ struct GlobalSearchView: View {
     private enum SearchFilter: String, CaseIterable, Identifiable {
         case all = "All"
         case workouts = "Workouts"
-        case meals = "Meals"
         case body = "Body"
         case goals = "Goals"
         case coach = "Chats"
@@ -74,18 +72,6 @@ struct GlobalSearchView: View {
                 color: CardPalette.berry.tileColor,
                 category: .body,
                 targetTab: .insights
-            )
-        }
-        list += food.map {
-            SearchResult(
-                id: "f-\($0.id)",
-                date: $0.date,
-                title: $0.name,
-                subtitle: "\($0.meal) · \($0.kcal.clean) kcal · P \($0.protein.clean)g",
-                symbol: "fork.knife",
-                color: CardPalette.coral.tileColor,
-                category: .meals,
-                targetTab: .home
             )
         }
         list += goals.map {
@@ -203,7 +189,7 @@ struct GlobalSearchView: View {
             }
             .pulseScreen()
             .navigationTitle("Search")
-            .searchable(text: $query, prompt: "Search workouts, meals, weight, goals…")
+            .searchable(text: $query, prompt: "Search workouts, weight, goals…")
         }
     }
 
@@ -212,7 +198,6 @@ struct GlobalSearchView: View {
             SectionHeading("Quick Jump", symbol: "arrow.up.right.circle.fill", color: CardPalette.ocean.tileColor)
             HStack(spacing: 10) {
                 jumpChip("Apple Health", "heart.fill", CardPalette.health.tileColor) { HealthHubView() }
-                jumpChip("Nutrition", "fork.knife", CardPalette.coral.tileColor) { NutritionView() }
             }
             HStack(spacing: 10) {
                 jumpChip("Goals", "trophy.fill", CardPalette.solar.tileColor) { GoalsView() }

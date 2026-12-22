@@ -158,10 +158,6 @@ struct TargetsSection: View {
     var body: some View {
         Section("Daily Targets") {
             field("Steps", $profile.stepGoal)
-            field("Calories", $profile.calorieGoal)
-            field("Protein (g)", $profile.proteinGoal)
-            field("Carbs (g)", $profile.carbGoal)
-            field("Fat (g)", $profile.fatGoal)
             Stepper("Workouts per week: \(profile.workoutsPerWeek)", value: $profile.workoutsPerWeek, in: 1...7)
             Toggle("Metric units (kg / cm)", isOn: $profile.metric)
         }
@@ -328,7 +324,14 @@ struct DataView: View {
                 Button("Export CSV", systemImage: "tablecells") {
                     export(Data(Backup.allCSV(context).utf8), .commaSeparatedText, "PulseFit-data")
                 }
-                Button("Restore From Backup", systemImage: "arrow.down.doc") { importing = true }
+                Button("Export Workouts (Hevy CSV)", systemImage: "tablecells") {
+                    export(Data(Backup.hevyCSV(context).utf8), .commaSeparatedText, "PulseFit-workouts")
+                }
+                Button("Export Routines (JSON)", systemImage: "list.bullet.clipboard") {
+                    do { export(try JSONEncoder().encode(Backup.routinesOnly(context)), .json, "PulseFit-routines") }
+                    catch {}
+                }
+                Button("Import Backup or Routines", systemImage: "arrow.down.doc") { importing = true }
                 if !message.isEmpty { Text(message).font(.note) }
             } footer: {
                 Text("Choose iCloud Drive in the Files sheet to keep a copy off this phone. Deleting the app erases its data, so back up first. Backups are not encrypted and do not include your API key.")
