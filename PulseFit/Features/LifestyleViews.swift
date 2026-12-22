@@ -6,18 +6,11 @@ struct NutritionView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Query private var profiles: [Profile]
     @Query(sort: \FoodEntry.date, order: .reverse) private var food: [FoodEntry]
-    @Query(sort: \WaterEntry.date, order: .reverse) private var water: [WaterEntry]
 
     @State private var day = Date.now
     @State private var adding = false
-    @State private var custom = ""
-    @State private var waterTaps = 0
-    @State private var celebration = 0
 
-    private var health: HealthService { .shared }
     private var today: [FoodEntry] { food.filter { Calendar.current.isDate($0.date, inSameDayAs: day) } }
-    private var drinks: [WaterEntry] { water.filter { Calendar.current.isDate($0.date, inSameDayAs: day) } }
-    private var waterTotal: Double { drinks.reduce(0) { $0 + $1.ml } }
     private var totalKcal: Double { today.reduce(0) { $0 + $1.kcal } }
     private var totalProtein: Double { today.reduce(0) { $0 + $1.protein } }
     private var totalCarbs: Double { today.reduce(0) { $0 + $1.carbs } }
@@ -36,7 +29,6 @@ struct NutritionView: View {
                 }
                 .colorfulCard(.coral)
 
-                hydrationCard
                 mealsCard
             }
             .padding(16)
@@ -50,82 +42,7 @@ struct NutritionView: View {
                 Button("Add Meal", systemImage: "plus") { adding = true }
             }
         }
-        .overlay(CelebrationBurst(trigger: celebration))
-        .sensoryFeedback(.success, trigger: waterTaps)
-        .sensoryFeedback(.success, trigger: celebration)
         .sheet(isPresented: $adding) { FoodSheet() }
-    }
-
-    private var hydrationCard: some View {
-        let goal = profiles.first?.waterGoalMl ?? 2500
-        return VStack(alignment: .leading, spacing: 12) {
-            AdaptiveStack(alignment: .leading, spacing: 12) {
-                AnimatedRing(progress: goal > 0 ? waterTotal / goal : 0, color: CardPalette.ocean.tileColor, secondaryColor: Color(hex: 0x38BDF8), symbol: "drop.fill")
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Hydration").font(.sectionTitle).foregroundStyle(Color.ink)
-                    Text("\(waterTotal.clean) / \(goal.clean) ml")
-                        .font(.statNumber)
-                        .foregroundStyle(Color.ink)
-                        .contentTransition(.numericText())
-                    Text(health.writes && health.autoWriteWater ? "Saves automatically to Apple Health" : "Stored on this iPhone")
-                        .font(.note)
-                        .foregroundStyle(Color.inkSecondary)
-                }
-            }
-
-            GlassEffectContainer(spacing: 10) {
-                AdaptiveStack(alignment: .leading, spacing: 10) {
-                    ForEach([250.0, 500.0], id: \.self) { ml in
-                        Button {
-                            addWater(ml)
-                        } label: {
-                            Label("+\(ml.clean) ml", systemImage: "drop.fill")
-                                .font(.buttonLabel)
-                                .frame(maxWidth: .infinity, minHeight: 42)
-                        }
-                        .buttonStyle(.glass)
-                    }
-                }
-            }
-
-            HStack(spacing: 10) {
-                NumberRow(title: "Other amount", text: $custom, unit: "ml")
-                    .padding(10)
-                    .fieldBackground()
-                Button("Add") {
-                    addWater(custom.number ?? 0)
-                    custom = ""
-                }
-                .buttonStyle(.glassProminent)
-                .tint(CardPalette.ocean.tileColor)
-                .disabled((custom.number ?? 0) <= 0 || (custom.number ?? 0) > 3000)
-            }
-
-            if !drinks.isEmpty {
-                Divider()
-                ForEach(drinks) { entry in
-                    HStack {
-                        Text(entry.date, format: .dateTime.hour().minute())
-                            .font(.rowSubtitle)
-                            .foregroundStyle(Color.inkSecondary)
-                        Spacer()
-                        Text("\(entry.ml.clean) ml")
-                            .font(.rowTitle)
-                            .foregroundStyle(Color.ink)
-                        Button(role: .destructive) {
-                            context.delete(entry)
-                            try? context.save()
-                        } label: {
-                            Image(systemName: "trash").frame(width: 44, height: 44).contentShape(.rect)
-                        }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(Color.critical)
-                        .accessibilityLabel("Delete water entry")
-                    }
-                }
-            }
-        }
-        .colorfulCard(.ocean)
     }
 
     private var mealsCard: some View {
@@ -186,21 +103,6 @@ struct NutritionView: View {
         case "Dinner": "moon.stars.fill"
         default: "carrot.fill"
         }
-    }
-
-    private func addWater(_ ml: Double) {
-        guard ml > 0 else { return }
-        let before = waterTotal
-        let goal = profiles.first?.waterGoalMl ?? 2500
-        let timestamp = Calendar.current.isDateInToday(day) ? Date.now : day
-        context.insert(WaterEntry(date: timestamp, ml: ml))
-        try? context.save()
-        waterTaps += 1
-        if goal > 0 && before < goal && before + ml >= goal {
-            celebration += 1
-        }
-        GoalEngine.evaluate(context: context)
-        Task { await health.writeWater(ml: ml, date: timestamp) }
     }
 }
 
@@ -298,9 +200,6 @@ enum GoalEngine {
         case "steps":
             let today = context.all(HealthDay.self).first { Calendar.current.isDateInToday($0.date) }
             return (today?.steps ?? 0) / max(goal.target, 1)
-        case "water":
-            let total = context.all(WaterEntry.self).filter { Calendar.current.isDateInToday($0.date) }.reduce(0) { $0 + $1.ml }
-            return total / max(goal.target, 1)
         default:
             return goal.achieved == nil ? 0 : 1
         }
@@ -419,7 +318,6 @@ struct GoalsView: View {
                         Text("Target weight").tag("weight")
                         Text("Lift a weight").tag("strength")
                         Text("Daily steps").tag("steps")
-                        Text("Daily water (ml)").tag("water")
                         Text("Custom milestone").tag("custom")
                     }
                     .pickerStyle(.menu)
@@ -496,7 +394,6 @@ struct GoalsView: View {
         case "strength": "\(exercise) \(raw.clean) \(units.weight)"
         case "frequency": "\(raw.clean) workouts a week"
         case "steps": "\(raw.clean) steps a day"
-        case "water": "\(raw.clean) ml water a day"
         default: title
         }
         context.insert(Goal(title: shown, kind: kind, target: value, exercise: exercise))

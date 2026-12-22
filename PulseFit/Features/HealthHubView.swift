@@ -190,7 +190,7 @@ struct HealthHubView: View {
                 StatCard(title: "Heart Rate", value: formatValue(today?.heartRate, unit: "bpm"), detail: "Resting \(formatValue(today?.restingHR, unit: "bpm"))", symbol: "heart.fill", palette: .health)
                 StatCard(title: "HRV", value: formatValue(extras.hrvMs, unit: "ms"), detail: "Recovery signal", symbol: "waveform.path", palette: .indigo)
                 StatCard(title: "Exercise", value: formatValue(today?.exerciseMin, unit: "min"), detail: "Stand \(formatValue(extras.standMinutes, unit: "min"))", symbol: "timer", palette: .solar)
-                StatCard(title: "Flights", value: formatValue(extras.flights), detail: "Water \(formatValue(extras.waterMl, unit: "ml"))", symbol: "stairs", palette: .coral)
+                StatCard(title: "Flights", value: formatValue(extras.flights), detail: "Floors climbed", symbol: "stairs", palette: .coral)
             }
         }
     }
@@ -207,10 +207,6 @@ struct HealthHubView: View {
                 Divider()
                 writeToggle("Body Measurements", "Saves height, body fat, and lean mass", "ruler.fill", .berry, Binding(
                     get: { health.autoWriteMeasurements }, set: { health.autoWriteMeasurements = $0 }
-                ))
-                Divider()
-                writeToggle("Water Intake", "Saves every quick sip and logged drink", "drop.fill", .ocean, Binding(
-                    get: { health.autoWriteWater }, set: { health.autoWriteWater = $0 }
                 ))
                 Divider()
                 writeToggle("Meals & Macros", "Saves calories, protein, carbs, and fat", "fork.knife", .coral, Binding(

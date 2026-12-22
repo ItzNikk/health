@@ -13,7 +13,9 @@ targets:
   PulseFit:
     type: application
     platform: iOS
-    sources: [PulseFit]
+    sources: [PulseFit, Shared]
+    dependencies:
+      - target: PulseFitWidgets
     settings:
       base:
         # Never change this: a new identifier means a new, empty sandbox.
@@ -34,12 +36,35 @@ targets:
         LSSupportsOpeningDocumentsInPlace: true
         UIFileSharingEnabled: true
         NSHealthShareUsageDescription: PulseFit reads the health data you choose on this iPhone to show your activity, recovery, nutrition, and body trends. It stays on your device unless you allow the AI coach to use it.
-        NSHealthUpdateUsageDescription: PulseFit saves the weight, body measurements, water, meals, and workouts you log to Apple Health when you allow writing.
+        NSHealthUpdateUsageDescription: PulseFit saves the weight, body measurements, meals, and workouts you log to Apple Health when you allow writing.
         NSFaceIDUsageDescription: Unlock your fitness data with Face ID.
     entitlements:
       path: Generated/PulseFit.entitlements
       properties:
         com.apple.developer.healthkit: true
+        com.apple.security.application-groups:
+          - group.com.pulsefit.tracker
+  PulseFitWidgets:
+    type: app-extension
+    platform: iOS
+    sources: [PulseFitWidgets, Shared]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.pulsefit.tracker.widgets
+        SKIP_INSTALL: YES
+    info:
+      path: Generated/PulseFitWidgets-Info.plist
+      properties:
+        CFBundleDisplayName: PulseFit Widgets
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: Generated/PulseFitWidgets.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.pulsefit.tracker
   PulseFitTests:
     type: bundle.unit-test
     platform: iOS

@@ -67,6 +67,7 @@ struct RootView: View {
                     await HealthService.shared.syncIfEnabled(context: context)
                     try? await GoogleHealth.sync(context: context)
                     GoalEngine.evaluate(context: context)
+                    WidgetSnapshotWriter.write(context: context)
                     await CoachService.weeklyReviewIfDue(context: context)
                 }
             }
@@ -126,7 +127,7 @@ struct LockView: View {
     }
 }
 
-enum AppTab: Hashable { case home, insights, workouts, coach }
+enum AppTab: Hashable { case home, insights, workouts, coach, settings, search }
 
 @MainActor @Observable
 final class Router {
@@ -143,8 +144,10 @@ struct MainTabs: View {
             Tab("Insights", systemImage: "chart.xyaxis.line", value: AppTab.insights) { InsightsView() }
             Tab("Workouts", systemImage: "dumbbell.fill", value: AppTab.workouts) { WorkoutsView() }
             Tab("Coach", systemImage: "sparkles", value: AppTab.coach) { CoachView() }
+            Tab("Settings", systemImage: "gearshape.fill", value: AppTab.settings) { SettingsView(embedded: true) }
+            Tab("Search", systemImage: "magnifyingglass", value: AppTab.search, role: .search) { GlobalSearchView() }
         }
-        .tabBarMinimizeBehavior(.onScrollDown)
+        .tabBarMinimizeBehavior(.never)
         .sensoryFeedback(.selection, trigger: router.tab)
     }
 }

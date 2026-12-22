@@ -442,7 +442,7 @@ struct StatCard: View {
 
 // MARK: - Celebration Sparkle Overlay
 
-/// Non-blocking animated confetti/sparkle burst for hitting goals, logging full water, or finishing workouts.
+/// Non-blocking animated confetti/sparkle burst for hitting goals or finishing workouts.
 struct CelebrationBurst: View {
     let trigger: Int
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -540,8 +540,6 @@ enum GreetingEngine {
         streak: Int = 0,
         steps: Double = 0,
         stepGoal: Double = 8000,
-        waterMl: Double = 0,
-        waterGoalMl: Double = 2500,
         sleepHours: Double = 0,
         cycleOffset: Int = 0,
         calendar: Calendar = .current
@@ -556,8 +554,6 @@ enum GreetingEngine {
         let subtitle: String
         if stepGoal > 0 && steps >= stepGoal {
             subtitle = "You crushed your step goal today. Celebrate the momentum."
-        } else if waterGoalMl > 0 && waterMl >= waterGoalMl {
-            subtitle = "Hydration goal hit! Your body loves the consistency."
         } else if streak >= 7 {
             subtitle = "\(streak)-day workout streak going strong. Unstoppable rhythm."
         } else if streak >= 3 {
@@ -569,9 +565,9 @@ enum GreetingEngine {
         } else if mood == .night {
             subtitle = "Recovery builds strength. Wind down and recharge tonight."
         } else if mood == .dawn || mood == .morning {
-            subtitle = "A quick glass of water and a few steps set a great tone."
+            subtitle = "A quick stretch and a few steps set a great tone."
         } else {
-            subtitle = "Every rep, sip, and walk counts. Tap to shuffle greetings."
+            subtitle = "Every rep and walk counts. Tap to shuffle greetings."
         }
 
         return GreetingLine(tag: tag, headline: headline, subtitle: subtitle, symbol: mood.symbol)
@@ -584,8 +580,6 @@ struct GreetingHeroCard: View {
     var streak: Int = 0
     var steps: Double = 0
     var stepGoal: Double = 8000
-    var waterMl: Double = 0
-    var waterGoalMl: Double = 2500
     var sleepHours: Double = 0
     var healthSynced: Bool = false
 
@@ -602,8 +596,6 @@ struct GreetingHeroCard: View {
             streak: streak,
             steps: steps,
             stepGoal: stepGoal,
-            waterMl: waterMl,
-            waterGoalMl: waterGoalMl,
             sleepHours: sleepHours,
             cycleOffset: cycle
         )

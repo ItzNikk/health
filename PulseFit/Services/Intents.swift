@@ -27,24 +27,6 @@ struct LogWeightIntent: AppIntent {
     }
 }
 
-struct LogWaterIntent: AppIntent {
-    static let title: LocalizedStringResource = "Log water"
-    @Parameter(title: "Millilitres", default: 250) var millilitres: Int
-
-    @MainActor
-    func perform() async throws -> some IntentResult & ProvidesDialog {
-        guard millilitres > 0, millilitres <= 3000 else {
-            return .result(dialog: "Choose between 1 and 3000 millilitres.")
-        }
-        let context = try Store.shared.get().mainContext
-        let entry = WaterEntry(ml: Double(millilitres))
-        context.insert(entry)
-        try context.save()
-        await HealthService.shared.writeWater(ml: Double(millilitres), date: entry.date)
-        return .result(dialog: "Added \(millilitres) millilitres of water.")
-    }
-}
-
 struct WeekSummaryIntent: AppIntent {
     static let title: LocalizedStringResource = "Weekly fitness summary"
     static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
@@ -75,7 +57,6 @@ struct AskCoachIntent: AppIntent {
 struct PulseShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: LogWeightIntent(), phrases: ["Log my weight in \(.applicationName)"], shortTitle: "Log weight", systemImageName: "scalemass")
-        AppShortcut(intent: LogWaterIntent(), phrases: ["Log water in \(.applicationName)"], shortTitle: "Log water", systemImageName: "drop")
         AppShortcut(intent: WeekSummaryIntent(), phrases: ["How was my week in \(.applicationName)"], shortTitle: "My week", systemImageName: "chart.bar")
         AppShortcut(intent: AskCoachIntent(), phrases: ["Ask my coach in \(.applicationName)", "Ask \(.applicationName) a question"], shortTitle: "Ask coach", systemImageName: "sparkles")
     }

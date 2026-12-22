@@ -96,6 +96,10 @@ struct CoachView: View {
 
     private var heroCard: some View {
         let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
+        let current = CoachSettings.current
+        let status = current.provider == .onDevice
+            ? CoachService.onDeviceStatus
+            : (current.consent && !current.model.isEmpty ? (true, "\(current.provider.rawValue) · \(current.model)") : (false, "Finish setup in Coach Settings"))
         return VStack(alignment: .leading, spacing: 14) {
             AdaptiveStack(alignment: .leading, spacing: 12) {
                 Image(systemName: "sparkles")
@@ -112,6 +116,18 @@ struct CoachView: View {
                         .foregroundStyle(Color.white.opacity(0.92))
                 }
             }
+            HStack(spacing: 6) {
+                Image(systemName: status.0 ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
+                    .font(.caption2)
+                Text(status.1)
+                    .font(.badge)
+                    .lineLimit(1)
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(Color.black.opacity(0.22), in: .capsule)
+
             Button(action: start) {
                 Label("New Conversation", systemImage: "plus.bubble.fill")
                     .font(.buttonLabel)
@@ -211,6 +227,9 @@ struct ChatView: View {
                     bubble(message)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
+                if !busy, let last = messages.last, !last.isUser {
+                    followUpChips
+                }
                 if busy {
                     HStack(spacing: 10) {
                         Image(systemName: "sparkles")
@@ -295,16 +314,55 @@ struct ChatView: View {
         .onDisappear { task?.cancel() }
     }
 
+    private var followUpChips: some View {
+        let items = [
+            "Turn this into a plan",
+            "Check my protein vs goal",
+            "What should I focus on tomorrow?"
+        ]
+        return ScrollView(.horizontal) {
+            HStack(spacing: 8) {
+                ForEach(items, id: \.self) { label in
+                    Button(label) { send(label) }
+                        .font(.metricCaption)
+                        .buttonStyle(.glass)
+                }
+            }
+            .padding(.vertical, 2)
+        }
+        .scrollIndicators(.hidden)
+    }
+
     private func bubble(_ message: ChatMessage) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(LocalizedStringKey(message.text))
+        let rendered = (try? AttributedString(
+            markdown: message.text,
+            options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+        )) ?? AttributedString(message.text)
+
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(rendered)
                 .font(.bodyText)
                 .foregroundStyle(message.isUser ? Color.onOwnContent : Color.ink)
                 .textSelection(.enabled)
-            if !message.usage.isEmpty {
-                Text(message.usage)
-                    .font(.note)
-                    .foregroundStyle(message.isUser ? Color.onOwnContent.opacity(0.75) : Color.inkSecondary)
+            HStack(spacing: 10) {
+                if !message.usage.isEmpty {
+                    Text(message.usage)
+                        .font(.note)
+                        .foregroundStyle(message.isUser ? Color.onOwnContent.opacity(0.75) : Color.inkSecondary)
+                }
+                Spacer(minLength: 0)
+                if !message.isUser {
+                    Button {
+                        UIPasteboard.general.string = message.text
+                    } label: {
+                        Label("Copy", systemImage: "doc.on.doc")
+                            .labelStyle(.iconOnly)
+                            .font(.caption)
+                            .foregroundStyle(Color.inkSecondary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Copy reply")
+                }
             }
         }
         .padding(14)
@@ -317,6 +375,18 @@ struct ChatView: View {
             RoundedRectangle(cornerRadius: 22, style: .continuous)
                 .strokeBorder(message.isUser ? Color.clear : Color.cardBorder, lineWidth: 1)
         )
+        .contextMenu {
+            Button("Copy Message", systemImage: "doc.on.doc") {
+                UIPasteboard.general.string = message.text
+            }
+            if !message.isUser && message.id == messages.last?.id && !busy {
+                Button("Regenerate", systemImage: "arrow.clockwise") {
+                    context.delete(message)
+                    try? context.save()
+                    run()
+                }
+            }
+        }
         .frame(maxWidth: .infinity, alignment: message.isUser ? .trailing : .leading)
     }
 
@@ -406,6 +476,8 @@ struct CoachSettingsView: View {
     @AppStorage("coachHidden") private var hidden = ""
     @AppStorage("weeklyReview") private var weekly = false
     @State private var key = ""
+    @State private var testResult = ""
+    @State private var testing = false
 
     var body: some View {
         NavigationStack {
@@ -414,12 +486,58 @@ struct CoachSettingsView: View {
                     Picker("Provider", selection: $provider) {
                         ForEach(CoachProvider.allCases) { Text($0.rawValue).tag($0.rawValue) }
                     }
+                    if provider == CoachProvider.onDevice.rawValue {
+                        let status = CoachService.onDeviceStatus
+                        Label(status.summary, systemImage: status.available ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                            .font(.note)
+                            .foregroundStyle(status.available ? Color.success : Color.warning)
+                    }
                 }
                 if provider != CoachProvider.onDevice.rawValue {
+                    Section("Quick Presets") {
+                        ScrollView(.horizontal) {
+                            HStack(spacing: 8) {
+                                ForEach(CoachPreset.allCases) { preset in
+                                    Button(preset.rawValue) {
+                                        provider = preset.provider.rawValue
+                                        endpoint = preset.endpoint
+                                        model = preset.defaultModel
+                                        testResult = ""
+                                    }
+                                    .font(.metricCaption)
+                                    .buttonStyle(.bordered)
+                                }
+                            }
+                            .padding(.vertical, 2)
+                        }
+                        .scrollIndicators(.hidden)
+                    }
                     Section {
                         TextField("Full https endpoint URL", text: $endpoint).keyboardType(.URL)
                         TextField("Model name", text: $model)
                         SecureField("API key or proxy token", text: $key)
+                        Button {
+                            testing = true
+                            testResult = ""
+                            let activeProvider = CoachProvider(rawValue: provider) ?? .openAI
+                            let url = endpoint, m = model, k = key
+                            Task {
+                                let res = await CoachService.testConnection(provider: activeProvider, endpoint: url, model: m, key: k)
+                                switch res {
+                                case .success(let ok): testResult = ok
+                                case .failure(let err): testResult = err.localizedDescription
+                                }
+                                testing = false
+                            }
+                        } label: {
+                            Label(testing ? "Testing…" : "Test Connection", systemImage: "antenna.radiowaves.left.and.right")
+                        }
+                        .disabled(testing || endpoint.isEmpty || model.isEmpty || key.isEmpty)
+                        if !testResult.isEmpty {
+                            Text(testResult)
+                                .font(.note)
+                                .foregroundStyle(testResult.hasPrefix("Connected") ? Color.success : Color.critical)
+                        }
                     } header: { Text("Your AI Service") } footer: {
                         Text("OpenAI-style endpoints usually end in /v1/chat/completions, Anthropic in /v1/messages. A proxy you control is safer than a raw provider key.")
                     }

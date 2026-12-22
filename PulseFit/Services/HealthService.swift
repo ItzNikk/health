@@ -20,7 +20,6 @@ enum HealthCategory: String, CaseIterable, Identifiable, Sendable {
     case height = "Height"
     case bodyFat = "Body fat"
     case muscleMass = "Lean body mass"
-    case water = "Water"
     case dietaryEnergy = "Dietary calories"
     case dietaryProtein = "Protein"
     case dietaryCarbs = "Carbs"
@@ -46,7 +45,6 @@ enum HealthCategory: String, CaseIterable, Identifiable, Sendable {
         case .height: "ruler.fill"
         case .bodyFat: "percent"
         case .muscleMass: "figure.strengthtraining.traditional"
-        case .water: "drop.fill"
         case .dietaryEnergy: "fork.knife"
         case .dietaryProtein: "fish.fill"
         case .dietaryCarbs: "leaf.fill"
@@ -58,7 +56,7 @@ enum HealthCategory: String, CaseIterable, Identifiable, Sendable {
     var palette: CardPalette {
         switch self {
         case .steps, .exercise: .mint
-        case .distance, .water: .ocean
+        case .distance: .ocean
         case .activeEnergy, .restingEnergy: .sunset
         case .standTime, .flights: .solar
         case .sleep, .hrv: .lavender
@@ -87,7 +85,6 @@ enum HealthCategory: String, CaseIterable, Identifiable, Sendable {
         case .height: HKQuantityType(.height)
         case .bodyFat: HKQuantityType(.bodyFatPercentage)
         case .muscleMass: HKQuantityType(.leanBodyMass)
-        case .water: HKQuantityType(.dietaryWater)
         case .dietaryEnergy: HKQuantityType(.dietaryEnergyConsumed)
         case .dietaryProtein: HKQuantityType(.dietaryProtein)
         case .dietaryCarbs: HKQuantityType(.dietaryCarbohydrates)
@@ -102,7 +99,6 @@ enum HealthCategory: String, CaseIterable, Identifiable, Sendable {
         case .height: HKQuantityType(.height)
         case .bodyFat: HKQuantityType(.bodyFatPercentage)
         case .muscleMass: HKQuantityType(.leanBodyMass)
-        case .water: HKQuantityType(.dietaryWater)
         case .dietaryEnergy: HKQuantityType(.dietaryEnergyConsumed)
         case .dietaryProtein: HKQuantityType(.dietaryProtein)
         case .dietaryCarbs: HKQuantityType(.dietaryCarbohydrates)
@@ -131,7 +127,7 @@ enum HealthCategory: String, CaseIterable, Identifiable, Sendable {
     static var writableCases: [HealthCategory] {
         [
             .weight, .height, .bodyFat, .muscleMass,
-            .water, .dietaryEnergy, .dietaryProtein, .dietaryCarbs, .dietaryFat,
+            .dietaryEnergy, .dietaryProtein, .dietaryCarbs, .dietaryFat,
             .workouts, .activeEnergy, .distance
         ]
     }
@@ -273,10 +269,6 @@ final class HealthService {
         get { UserDefaults.standard.object(forKey: "hw_measurements") as? Bool ?? true }
         set { UserDefaults.standard.set(newValue, forKey: "hw_measurements") }
     }
-    var autoWriteWater: Bool {
-        get { UserDefaults.standard.object(forKey: "hw_water") as? Bool ?? true }
-        set { UserDefaults.standard.set(newValue, forKey: "hw_water") }
-    }
     var autoWriteNutrition: Bool {
         get { UserDefaults.standard.object(forKey: "hw_nutrition") as? Bool ?? true }
         set { UserDefaults.standard.set(newValue, forKey: "hw_nutrition") }
@@ -417,7 +409,6 @@ final class HealthService {
             (.flightsClimbed, .count(), \.flights, .cumulativeSum),
             (.appleStandTime, .minute(), \.standMinutes, .cumulativeSum),
             (.heartRateVariabilitySDNN, .secondUnit(with: .milli), \.hrvMs, .discreteAverage),
-            (.dietaryWater, .literUnit(with: .milli), \.waterMl, .cumulativeSum),
             (.dietaryEnergyConsumed, .kilocalorie(), \.dietaryKcal, .cumulativeSum),
             (.dietaryProtein, .gram(), \.proteinG, .cumulativeSum),
             (.dietaryCarbohydrates, .gram(), \.carbsG, .cumulativeSum),
@@ -501,18 +492,6 @@ final class HealthService {
                 externalID: sample.uuid.uuidString
             ))
             importedSamples += 1
-        }
-
-        // Import external water logs from Apple Health (last 30 days) without duplicating PulseFit's writes.
-        let hydrationSince = calendar.date(byAdding: .day, value: -min(days, 30), to: calendar.startOfDay(for: .now)) ?? start
-        for sample in await samples(.dietaryWater, start: hydrationSince)
-        where sample.sourceRevision.source.bundleIdentifier != selfBundleID
-            && cache.importedWaterUUIDs.insert(sample.uuid.uuidString).inserted {
-            let ml = sample.quantity.doubleValue(for: .literUnit(with: .milli))
-            if ml > 0 {
-                context.insert(WaterEntry(date: sample.startDate, ml: ml))
-                importedSamples += 1
-            }
         }
 
         // Sleep analysis (overlapping samples from Watch + iPhone counted once).
@@ -631,23 +610,6 @@ final class HealthService {
             status = "Couldn't save \(type.lowercased())"
             record(.info, "\(type) write failed: \(error.localizedDescription)")
             return nil
-        }
-    }
-
-    func writeWater(ml: Double, date: Date = .now) async {
-        guard isAvailable, writes, autoWriteWater, ml > 0 else { return }
-        let sample = HKQuantitySample(
-            type: HKQuantityType(.dietaryWater),
-            quantity: HKQuantity(unit: .literUnit(with: .milli), doubleValue: ml),
-            start: date,
-            end: date
-        )
-        do {
-            try await store.save(sample)
-            noteWrite("Saved +\(ml.clean) ml water")
-        } catch {
-            status = "Couldn't save water"
-            record(.info, "Water write failed: \(error.localizedDescription)")
         }
     }
 

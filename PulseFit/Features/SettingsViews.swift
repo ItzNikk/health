@@ -4,6 +4,7 @@ import PDFKit
 import UniformTypeIdentifiers
 
 struct SettingsView: View {
+    var embedded: Bool = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Query private var profiles: [Profile]
@@ -104,6 +105,16 @@ struct SettingsView: View {
                     } label: {
                         settingsRow("Data Management", "externaldrive.fill", CardPalette.mint.tileColor)
                     }
+                    NavigationLink {
+                        WidgetsGuideView()
+                    } label: {
+                        settingsRow("Home & Lock Widgets", "square.grid.2x2.fill", CardPalette.coral.tileColor)
+                    }
+                    NavigationLink {
+                        UpdatesView()
+                    } label: {
+                        settingsRow("App Updates", "arrow.down.app.fill", CardPalette.ocean.tileColor)
+                    }
                 }
 
                 Section("Privacy") {
@@ -116,10 +127,12 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle("Settings")
-            .closeButton()
+            .closeButton(isVisible: !embedded)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
+                if !embedded {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { dismiss() }
+                    }
                 }
             }
         }
@@ -140,7 +153,6 @@ struct TargetsSection: View {
     var body: some View {
         Section("Daily Targets") {
             field("Steps", $profile.stepGoal)
-            field("Water (ml)", $profile.waterGoalMl)
             field("Calories", $profile.calorieGoal)
             field("Protein (g)", $profile.proteinGoal)
             field("Carbs (g)", $profile.carbGoal)
@@ -161,7 +173,6 @@ struct TargetsSection: View {
 }
 
 struct ReminderSettings: View {
-    @AppStorage("remindWater") private var water = false
     @AppStorage("remindWeigh") private var weigh = false
     @AppStorage("remindWorkout") private var workout = false
     @State private var message = ""
@@ -169,7 +180,6 @@ struct ReminderSettings: View {
     var body: some View {
         Form {
             Section {
-                Toggle("Water, every 3 hours 9 am to 6 pm", isOn: $water)
                 Toggle("Weigh in at 7:30 am", isOn: $weigh)
                 Toggle("Workout nudge at 6 pm (Mon, Wed, Fri)", isOn: $workout)
             } footer: {
@@ -177,8 +187,118 @@ struct ReminderSettings: View {
             }
         }
         .navigationTitle("Reminders")
-        .onChange(of: [water, weigh, workout]) {
-            Task { message = await Reminders.schedule(water: water, weigh: weigh, workout: workout) }
+        .onChange(of: [weigh, workout]) {
+            Task { message = await Reminders.schedule(weigh: weigh, workout: workout) }
+        }
+    }
+}
+
+struct WidgetsGuideView: View {
+    var body: some View {
+        Form {
+            Section("Available Widgets") {
+                LabeledContent("Daily Progress", value: "Small, Medium, Lock Screen")
+                LabeledContent("Weight & Workouts", value: "Small, Medium")
+            }
+            Section("How to Add") {
+                Text("1. Touch and hold your iPhone Home Screen or Lock Screen.\n2. Tap Edit → Add Widget.\n3. Search for PulseFit and choose your layout.")
+                    .font(.note)
+                    .foregroundStyle(Color.inkSecondary)
+            }
+            Section("Note for Free Apple ID Sideloads") {
+                Text("Widgets share data using the App Group group.com.pulsefit.tracker. If your sideload tool strips App Groups on a free Apple ID, widgets may show empty values until you refresh with SideStore/AltStore or a paid team.")
+                    .font(.note)
+                    .foregroundStyle(Color.inkSecondary)
+            }
+        }
+        .navigationTitle("Widgets")
+    }
+}
+
+struct UpdatesView: View {
+    @Environment(\.openURL) private var openURL
+    @AppStorage("updateRepo") private var repo = ""
+    @State private var checking = false
+    @State private var status = ""
+    @State private var release: AppReleaseInfo?
+    @State private var isNewer = false
+
+    var body: some View {
+        Form {
+            Section("Installed Version") {
+                LabeledContent("Version", value: UpdateChecker.currentVersion)
+                LabeledContent("Build", value: UpdateChecker.currentBuild)
+            }
+
+            Section {
+                TextField("GitHub repo (owner/repo)", text: $repo)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                Button {
+                    checkNow()
+                } label: {
+                    Label(checking ? "Checking…" : "Check for Updates", systemImage: "arrow.clockwise")
+                }
+                .disabled(checking || repo.trimmingCharacters(in: .whitespaces).isEmpty)
+                if !status.isEmpty {
+                    Text(status)
+                        .font(.note)
+                        .foregroundStyle(isNewer ? Color.success : Color.inkSecondary)
+                }
+            } header: {
+                Text("GitHub Releases")
+            } footer: {
+                Text("Stock iOS blocks apps from silently replacing their own IPA. Use SideStore or AltStore below to install updates on-device without a PC.")
+            }
+
+            if let release {
+                Section("Latest Release: \(release.tag)") {
+                    if !release.notes.isEmpty {
+                        Text(release.notes)
+                            .font(.note)
+                            .foregroundStyle(Color.inkSecondary)
+                    }
+                    if let sideStore = release.sideStoreURL {
+                        Button("Install with SideStore (No PC)", systemImage: "arrow.down.circle.fill") {
+                            openURL(sideStore)
+                        }
+                    }
+                    if let altStore = release.altStoreURL {
+                        Button("Install with AltStore", systemImage: "arrow.down.circle") {
+                            openURL(altStore)
+                        }
+                    }
+                    if let ipa = release.ipaURL {
+                        Button("Download IPA in Safari", systemImage: "safari") {
+                            openURL(ipa)
+                        }
+                    }
+                    Button("Open Release Page", systemImage: "link") {
+                        openURL(release.releaseURL)
+                    }
+                }
+            }
+        }
+        .navigationTitle("App Updates")
+    }
+
+    private func checkNow() {
+        checking = true
+        status = ""
+        let targetRepo = repo
+        Task {
+            do {
+                let result = try await UpdateChecker.check(repo: targetRepo)
+                release = result.latest
+                isNewer = result.isNewer
+                status = result.isNewer
+                    ? "Update available: \(result.latest.tag)"
+                    : "You're up to date (\(result.latest.tag))."
+            } catch {
+                isNewer = false
+                status = "Couldn't check releases: \(error.localizedDescription)"
+            }
+            checking = false
         }
     }
 }

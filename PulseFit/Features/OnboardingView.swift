@@ -94,7 +94,7 @@ struct OnboardingView: View {
                 )
 
                 VStack(alignment: .leading, spacing: 14) {
-                    featureRow("heart.fill", CardPalette.health.tileColor, "Two-Way Apple Health", "Read steps, sleep, heart rate, and workouts—and write weight, water, meals, and sessions back.")
+                    featureRow("heart.fill", CardPalette.health.tileColor, "Two-Way Apple Health", "Read steps, sleep, heart rate, and workouts—and write weight, meals, and sessions back.")
                     Divider()
                     featureRow("sparkles", CardPalette.lavender.tileColor, "Private AI Coach", "Runs on-device with Apple Intelligence, or connect your own HTTPS API.")
                     Divider()
@@ -153,7 +153,7 @@ struct OnboardingView: View {
                     NumberRow(title: "Current weight", text: $weight, unit: units.weight)
                         .padding(12)
                         .fieldBackground()
-                    Text("Used to draw your charts and suggest a daily water target. You can edit these anytime.")
+                    Text("Used to draw your charts and personalize your targets. You can edit these anytime.")
                         .font(.note)
                         .foregroundStyle(Color.inkSecondary)
                 }
@@ -196,7 +196,7 @@ struct OnboardingView: View {
                                 .font(.sectionTitle)
                                 .foregroundStyle(Color.ink)
                             BalancedText {
-                                Text("Read steps, sleep, heart rate, and workouts. Automatically write weight, water, meals, and workouts you log.")
+                                Text("Read steps, sleep, heart rate, and workouts. Automatically write weight, meals, and workouts you log.")
                                     .font(.cardDetail)
                                     .foregroundStyle(Color.inkSecondary)
                             }
@@ -316,7 +316,6 @@ struct OnboardingView: View {
         profile.activityLevel = activity
         profile.equipment = equipment
         profile.workoutsPerWeek = days
-        profile.waterGoalMl = (min(max(weightKg * 35, 1500), 4000) / 100).rounded() * 100
         let startWeight = WeightEntry(kg: weightKg, note: "Starting weight")
         let startHeight = MeasurementEntry(type: "Height", value: heightCm)
         context.insert(startWeight)

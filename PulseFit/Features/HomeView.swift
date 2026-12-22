@@ -8,7 +8,7 @@ enum DashboardSection: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .weight: "Weight and goal"
-        case .today: "Water and food"
+        case .today: "Food and nutrition"
         case .activity: "Steps, energy, and sleep"
         case .streak: "Streak and consistency"
         case .week: "This week"
@@ -19,7 +19,7 @@ enum DashboardSection: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .weight: "scalemass.fill"
-        case .today: "drop.fill"
+        case .today: "fork.knife"
         case .activity: "figure.walk"
         case .streak: "flame.fill"
         case .week: "calendar.badge.clock"
@@ -30,7 +30,7 @@ enum DashboardSection: String, CaseIterable, Identifiable {
     var palette: CardPalette {
         switch self {
         case .weight: .indigo
-        case .today: .ocean
+        case .today: .coral
         case .activity: .mint
         case .streak: .sunset
         case .week: .lavender
@@ -52,12 +52,10 @@ struct HomeView: View {
     @Query private var profiles: [Profile]
     @Query(sort: \WeightEntry.date) private var weights: [WeightEntry]
     @Query(sort: \Workout.date, order: .reverse) private var workouts: [Workout]
-    @Query private var water: [WaterEntry]
     @Query private var food: [FoodEntry]
     @Query private var healthDays: [HealthDay]
 
     @State private var sheet: QuickSheet?
-    @State private var waterTaps = 0
     @State private var celebration = 0
     @State private var toast: String?
     @State private var heartBeat = false
@@ -66,8 +64,8 @@ struct HomeView: View {
     private var profile: Profile? { profiles.first }
     private var units: Units { Units(metric: profile?.metric ?? true) }
     private var todayHealth: HealthDay? { healthDays.first { Calendar.current.isDateInToday($0.date) } }
-    private var todayWater: Double { water.filter { Calendar.current.isDateInToday($0.date) }.reduce(0) { $0 + $1.ml } }
     private var todayKcal: Double { food.filter { Calendar.current.isDateInToday($0.date) }.reduce(0) { $0 + $1.kcal } }
+    private var todayProtein: Double { food.filter { Calendar.current.isDateInToday($0.date) }.reduce(0) { $0 + $1.protein } }
     private var weekWorkouts: [Workout] { workouts.filter { $0.date > Date.now.addingTimeInterval(-7 * Analytics.day) } }
     private var streakDays: Int { Analytics.streak(workouts.map(\.date)) }
     private var sections: [DashboardSection] {
@@ -83,8 +81,6 @@ struct HomeView: View {
                         streak: streakDays,
                         steps: todayHealth?.steps ?? 0,
                         stepGoal: profile?.stepGoal ?? 8000,
-                        waterMl: todayWater,
-                        waterGoalMl: profile?.waterGoalMl ?? 2500,
                         sleepHours: todayHealth?.sleepHours ?? 0,
                         healthSynced: health.enabled && health.lastSync != nil
                     )
@@ -135,7 +131,6 @@ struct HomeView: View {
             }
             .overlay(CelebrationBurst(trigger: celebration))
             .sheet(item: $sheet) { item in sheetContent(item) }
-            .sensoryFeedback(.success, trigger: waterTaps)
             .sensoryFeedback(.success, trigger: celebration)
             .onAppear {
                 guard !reduceMotion else { return }
@@ -153,7 +148,6 @@ struct HomeView: View {
             GlassEffectContainer(spacing: 10) {
                 HStack(spacing: 10) {
                     action("Weight", "scalemass.fill") { sheet = .weight }
-                    action("+250 ml", "drop.fill") { addWater(250) }
                     action("Workout", "figure.run") { sheet = .workout }
                     action("Meal", "fork.knife") { sheet = .food }
                     action("Measure", "ruler.fill") { sheet = .measurement }
@@ -184,7 +178,7 @@ struct HomeView: View {
                     .font(.sectionTitle)
                     .foregroundStyle(Color.ink)
                 Spacer(minLength: 4)
-                Text("Tap +250 ml to splash water")
+                Text("Steps, protein, and calories")
                     .font(.note)
                     .foregroundStyle(Color.inkSecondary)
             }
@@ -192,13 +186,13 @@ struct HomeView: View {
             if dynamicTypeSize.isAccessibilitySize {
                 VStack(spacing: 14) {
                     ringRow("Steps", todayHealth?.steps ?? 0, profile?.stepGoal ?? 0, "figure.walk", CardPalette.mint.tileColor, Color(hex: 0x22C55E), unit: "")
-                    ringRow("Water", todayWater, profile?.waterGoalMl ?? 0, "drop.fill", CardPalette.ocean.tileColor, Color(hex: 0x38BDF8), unit: "ml")
+                    ringRow("Protein", todayProtein, profile?.proteinGoal ?? 0, "fish.fill", CardPalette.indigo.tileColor, Color(hex: 0x818CF8), unit: "g")
                     ringRow("Calories", todayKcal, profile?.calorieGoal ?? 0, "flame.fill", CardPalette.sunset.tileColor, Color(hex: 0xFBBF24), unit: "kcal")
                 }
             } else {
                 HStack(spacing: 12) {
                     ringColumn("Steps", todayHealth?.steps ?? 0, profile?.stepGoal ?? 0, "figure.walk", CardPalette.mint.tileColor, Color(hex: 0x22C55E))
-                    ringColumn("Water", todayWater, profile?.waterGoalMl ?? 0, "drop.fill", CardPalette.ocean.tileColor, Color(hex: 0x38BDF8))
+                    ringColumn("Protein", todayProtein, profile?.proteinGoal ?? 0, "fish.fill", CardPalette.indigo.tileColor, Color(hex: 0x818CF8))
                     ringColumn("Calories", todayKcal, profile?.calorieGoal ?? 0, "flame.fill", CardPalette.sunset.tileColor, Color(hex: 0xFBBF24))
                 }
             }
@@ -278,7 +272,7 @@ struct HomeView: View {
 
     private var healthSummaryText: String {
         if health.syncing { return "Syncing latest on-device data…" }
-        if !health.enabled { return "Tap to read & write weight, water, meals, and workouts on this iPhone." }
+        if !health.enabled { return "Tap to read & write weight, meals, and workouts on this iPhone." }
         if !health.cache.lastWriteSummary.isEmpty {
             return "\(health.status) · \(health.cache.lastWriteSummary)"
         }
@@ -289,22 +283,6 @@ struct HomeView: View {
     }
 
     // MARK: - Actions
-
-    private func addWater(_ ml: Double) {
-        let before = todayWater
-        let goal = profile?.waterGoalMl ?? 2500
-        context.insert(WaterEntry(ml: ml))
-        try? context.save()
-        waterTaps += 1
-        if goal > 0 && before < goal && before + ml >= goal {
-            celebration += 1
-            showToast("Water goal reached!")
-        } else {
-            showToast(health.writes && health.autoWriteWater ? "+\(ml.clean) ml · Saved to Health" : "+\(ml.clean) ml logged")
-        }
-        GoalEngine.evaluate(context: context)
-        Task { await health.writeWater(ml: ml) }
-    }
 
     private func showToast(_ text: String) {
         withAnimation(.spring(duration: 0.35, bounce: 0.3)) { toast = text }
@@ -325,20 +303,20 @@ struct HomeView: View {
             let cols = dynamicTypeSize.isAccessibilitySize ? 1 : 2
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: cols), spacing: 12) {
                 StatCard(
-                    title: "Water",
-                    value: "\((todayWater / 1000).clean) L",
-                    detail: "of \(((profile?.waterGoalMl ?? 0) / 1000).clean) L",
-                    symbol: "drop.fill",
-                    palette: .ocean,
-                    badge: (profile?.waterGoalMl ?? 0) > 0 && todayWater >= (profile?.waterGoalMl ?? 0) ? "Goal hit" : nil,
-                    badgeSymbol: "checkmark.circle.fill"
-                )
-                StatCard(
-                    title: "Food",
+                    title: "Calories",
                     value: "\(todayKcal.clean) kcal",
                     detail: "of \((profile?.calorieGoal ?? 0).clean) kcal",
                     symbol: "fork.knife",
                     palette: .coral
+                )
+                StatCard(
+                    title: "Protein",
+                    value: "\(todayProtein.clean) g",
+                    detail: "of \((profile?.proteinGoal ?? 0).clean) g",
+                    symbol: "fish.fill",
+                    palette: .indigo,
+                    badge: (profile?.proteinGoal ?? 0) > 0 && todayProtein >= (profile?.proteinGoal ?? 0) ? "Goal hit" : nil,
+                    badgeSymbol: "checkmark.circle.fill"
                 )
             }
         case .activity:
@@ -511,8 +489,8 @@ struct HomeView: View {
 
     private var suggestions: [String] {
         var list: [String] = []
-        let waterLeft = (profile?.waterGoalMl ?? 0) - todayWater
-        if waterLeft > 0 { list.append("\(waterLeft.clean) ml of water left for today's goal.") }
+        let proteinLeft = (profile?.proteinGoal ?? 0) - todayProtein
+        if proteinLeft > 10 { list.append("\(proteinLeft.clean) g of protein left for today's goal.") }
         if weights.last.map({ !Calendar.current.isDateInToday($0.date) }) ?? true {
             list.append("Weigh in under similar conditions to keep your trend accurate.")
         }
@@ -539,7 +517,7 @@ struct HomeView: View {
             Divider()
             link("Measurements & Photos", "ruler.fill", CardPalette.berry.tileColor) { MeasurementsView() }
             Divider()
-            link("Nutrition & Hydration", "fork.knife", CardPalette.coral.tileColor) { NutritionView() }
+            link("Nutrition & Meals", "fork.knife", CardPalette.coral.tileColor) { NutritionView() }
             Divider()
             link("Goals & Badges", "trophy.fill", CardPalette.solar.tileColor) { GoalsView() }
             Divider()

@@ -81,6 +81,12 @@ jobs:
           set -eo pipefail
           mkdir -p out/Payload
           cp -R build/PulseFit.xcarchive/Products/Applications/PulseFit.app out/Payload/
+          if [ -d out/Payload/PulseFit.app/PlugIns ]; then
+            for appex in out/Payload/PulseFit.app/PlugIns/*.appex; do
+              [ -e "$appex" ] || continue
+              codesign --force --sign - --entitlements Generated/PulseFitWidgets.entitlements "$appex"
+            done
+          fi
           codesign --force --sign - --entitlements Generated/PulseFit.entitlements out/Payload/PulseFit.app
           (cd out && zip -qry PulseFit.ipa Payload)
 

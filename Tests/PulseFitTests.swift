@@ -130,4 +130,41 @@ final class DesignAndHealthTests: XCTestCase {
         XCTAssertTrue(decoded.importedWaterUUIDs.contains("abc-123"))
         XCTAssertEqual(decoded.events.first?.direction, .write)
     }
+
+    func testUpdateCheckerVersionAndParse() throws {
+        XCTAssertTrue(UpdateChecker.isVersion("1.0.12", newerThan: "1.0.3"))
+        XCTAssertFalse(UpdateChecker.isVersion("1.0.3", newerThan: "1.0.3"))
+        XCTAssertFalse(UpdateChecker.isVersion("1.0.2", newerThan: "1.0.3"))
+
+        let json = """
+        {
+          "tag_name": "v1.0.15",
+          "html_url": "https://github.com/example/health/releases/tag/v1.0.15",
+          "body": "Widget update",
+          "assets": [
+            { "name": "PulseFit.ipa", "browser_download_url": "https://github.com/example/health/releases/download/v1.0.15/PulseFit.ipa" }
+          ]
+        }
+        """
+        let info = try UpdateChecker.parseRelease(Data(json.utf8))
+        XCTAssertEqual(info.version, "1.0.15")
+        XCTAssertEqual(info.ipaURL?.lastPathComponent, "PulseFit.ipa")
+        XCTAssertNotNil(info.sideStoreURL)
+    }
+
+    func testWidgetSnapshotProgressAndRoundTrip() throws {
+        let snap = WidgetSnapshot(
+            steps: 4000, stepGoal: 8000,
+            calories: 1100, calorieGoal: 2200,
+            protein: 60, proteinGoal: 120,
+            weightKg: 70, goalWeightKg: 68,
+            metric: true, streakDays: 4, weekWorkouts: 2, weeklyTarget: 4
+        )
+        let data = try JSONEncoder().encode(snap)
+        let decoded = try JSONDecoder().decode(WidgetSnapshot.self, from: data)
+        XCTAssertEqual(decoded.stepProgress, 0.5, accuracy: 0.001)
+        XCTAssertEqual(decoded.proteinProgress, 0.5, accuracy: 0.001)
+        XCTAssertEqual(decoded.workoutProgress, 0.5, accuracy: 0.001)
+        XCTAssertEqual(decoded.formattedWeight, "70.0 kg")
+    }
 }
