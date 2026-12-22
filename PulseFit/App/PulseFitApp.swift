@@ -137,6 +137,7 @@ enum AppTab: Hashable { case home, workouts, profile, insights, coach, settings,
 
 extension AppTab: Identifiable {
     var id: Self { self }
+}
 
 @MainActor @Observable
 final class Router {
