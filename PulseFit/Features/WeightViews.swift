@@ -48,6 +48,8 @@ struct TrendChart: View {
                 Text(picked.map { "\($0.date.formatted(date: .abbreviated, time: .omitted)): \($0.value.clean)" } ?? "Drag to inspect")
                     .font(.caption.monospacedDigit()).foregroundStyle(Theme.secondary)
                 chart
+                    .chartPlotStyle { $0.background(color.opacity(0.08).gradient).clipShape(.rect(cornerRadius: 12)) }
+                    .animation(.smooth, value: points.map(\.value))
             }
         }
     }

@@ -27,15 +27,26 @@ enum AccentChoice: String, CaseIterable, Identifiable {
 }
 
 enum Theme {
-    static let canvas = Color.adaptive(light: 0xF6F4F1, dark: 0x0E0F11)
-    static let card = Color.adaptive(light: 0xFFFFFF, dark: 0x1A1C20)
+    /// Category paper colours; each title always gets the same one.
+    static let sun = Color.adaptive(light: 0xFFE58B, dark: 0x3A3216)
+    static let sky = Color.adaptive(light: 0xCEE9FF, dark: 0x16293A)
+    static let lilac = Color.adaptive(light: 0xE7DCFF, dark: 0x2A2240)
+    static let mint = Color.adaptive(light: 0xBFF1D9, dark: 0x14332A)
+    static let peach = Color.adaptive(light: 0xFFDACA, dark: 0x3B231C)
+    static let blush = Color.adaptive(light: 0xFFD9EB, dark: 0x3A1F2E)
+    static func paper(_ title: String) -> Color {
+        let all = [sun, sky, lilac, mint, peach, blush]
+        return all[title.unicodeScalars.reduce(0) { $0 + Int($1.value) } % all.count]
+    }
+    static let canvas = Color.adaptive(light: 0xFFF5CC, dark: 0x0E0F11)
+    static let card = Color.adaptive(light: 0xFFFBE9, dark: 0x1A1C20)
     static let ink = Color.adaptive(light: 0x153D34, dark: 0xF4F1EA)
     static let secondary = Color.adaptive(light: 0x41584E, dark: 0xA9ADB5)
     static let green = Color.adaptive(light: 0x09634E, dark: 0x5ED3AE)
     static let blue = Color.adaptive(light: 0x1D5880, dark: 0x72BEF0)
     static let violet = Color.adaptive(light: 0x62448D, dark: 0xB99BF0)
     static let warm = Color.adaptive(light: 0x983D30, dark: 0xFF9F5A)
-    static let title = Font.system(.title2, design: .default, weight: .bold)
+    static let title = Font.system(.title2, design: .serif, weight: .bold)
     static let number = Font.system(.title, design: .rounded, weight: .bold).monospacedDigit()
 }
 
@@ -48,7 +59,7 @@ struct CanvasBackground: View {
         ZStack {
             Theme.canvas
             if !reduce {
-                wash(0xFFB52E, .topLeading, scheme == .dark ? 0.14 : 0.18)
+                wash(0xFFB52E, .topLeading, scheme == .dark ? 0.2 : 0.56)
                 wash(0xFF91B2, .topTrailing, scheme == .dark ? 0.07 : 0.22)
                 wash(0x9FE1BF, .bottomLeading, scheme == .dark ? 0.06 : 0.28)
                 wash(0xACABFF, .bottomTrailing, scheme == .dark ? 0.08 : 0.26)
@@ -63,18 +74,26 @@ struct CanvasBackground: View {
 }
 
 struct CardStyle: ViewModifier {
+    var tint: Color = Theme.card
+    @Environment(\.accessibilityReduceMotion) private var still
+
     func body(content: Content) -> some View {
-        content
+        let still = still
+        return content
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.card, in: .rect(cornerRadius: 22))
+            .background(tint, in: .rect(cornerRadius: 22))
             .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(Theme.ink.opacity(0.06)))
             .shadow(color: .black.opacity(0.05), radius: 10, y: 4)
+            .scrollTransition(.animated(.easeOut(duration: 0.22))) { view, phase in
+                view.opacity(phase.isIdentity || still ? 1 : 0.55)
+                    .offset(y: phase.isIdentity || still ? 0 : 12)
+            }
     }
 }
 
 extension View {
-    func card() -> some View { modifier(CardStyle()) }
+    func card(_ tint: Color = Theme.card) -> some View { modifier(CardStyle(tint: tint)) }
     func screenStyle() -> some View {
         scrollContentBackground(.hidden)
             .background(CanvasBackground())
@@ -103,7 +122,7 @@ struct StatTile: View {
             Text(value).font(Theme.number).minimumScaleFactor(0.6).lineLimit(1).contentTransition(.numericText())
             if !detail.isEmpty { Text(detail).font(.caption).foregroundStyle(Theme.secondary) }
         }
-        .card()
+        .card(Theme.paper(title))
         .accessibilityElement(children: .combine)
     }
 }

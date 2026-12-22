@@ -24,6 +24,7 @@ struct InsightsView: View {
             ScrollView {
                 LazyVStack(spacing: 16) {
                     Picker("Range", selection: $range) { ForEach(ChartRange.allCases) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented)
+                    AISummaryCard()
                     summary
                     weightChart
                     measurementChart
@@ -48,7 +49,7 @@ struct InsightsView: View {
             Text(title).font(Theme.title)
             content()
         }
-        .card()
+        .card(Theme.paper(title))
     }
 
     private var component: Calendar.Component { period == "Week" ? .weekOfYear : period == "Month" ? .month : .year }
@@ -156,5 +157,34 @@ struct InsightsView: View {
             if goals.isEmpty { Text("Add goals from Home.") }
             ForEach(goals) { goal in GoalRow(goal: goal) }
         }
+    }
+}
+
+/// A short written review from the coach (on-device unless you chose an API).
+struct AISummaryCard: View {
+    @Environment(\.modelContext) private var context
+    @AppStorage("aiSummary") private var text = ""
+    @State private var busy = false
+    @State private var problem = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label("AI summary", systemImage: "sparkles").font(Theme.title)
+                .symbolEffect(.pulse, isActive: busy)
+            if !text.isEmpty { Text(text).transition(.opacity) }
+            if !problem.isEmpty { Text(problem).font(.footnote).foregroundStyle(Theme.warm) }
+            Button(busy ? "Writing…" : text.isEmpty ? "Summarise my week" : "Refresh") {
+                busy = true; problem = ""
+                Task {
+                    do {
+                        let reply = try await CoachService.reply(to: "Review my last 7 days of weight, workouts, activity and sleep in under 100 words. Use only recorded data.", history: [], context: context)
+                        withAnimation { text = reply.text }
+                    } catch { problem = error.localizedDescription }
+                    busy = false
+                }
+            }
+            .buttonStyle(.glassProminent).disabled(busy)
+        }
+        .card(Theme.lilac)
     }
 }

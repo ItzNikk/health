@@ -47,10 +47,24 @@ struct WeekSummaryIntent: AppIntent {
     }
 }
 
+struct AskCoachIntent: AppIntent {
+    static let title: LocalizedStringResource = "Ask my fitness coach"
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
+    @Parameter(title: "Question", requestValueDialog: "What do you want to ask?") var question: String
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
+        let context = try Store.shared.get().mainContext
+        let answer = try await CoachService.reply(to: question, history: [], context: context).text
+        return .result(value: answer, dialog: "\(answer)")
+    }
+}
+
 struct PulseShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: LogWeightIntent(), phrases: ["Log my weight in \(.applicationName)"], shortTitle: "Log weight", systemImageName: "scalemass")
         AppShortcut(intent: LogWaterIntent(), phrases: ["Log water in \(.applicationName)"], shortTitle: "Log water", systemImageName: "drop")
         AppShortcut(intent: WeekSummaryIntent(), phrases: ["How was my week in \(.applicationName)"], shortTitle: "My week", systemImageName: "chart.bar")
+        AppShortcut(intent: AskCoachIntent(), phrases: ["Ask my coach in \(.applicationName)", "Ask \(.applicationName) a question"], shortTitle: "Ask coach", systemImageName: "sparkles")
     }
 }
