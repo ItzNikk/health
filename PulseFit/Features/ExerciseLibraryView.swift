@@ -14,6 +14,7 @@ struct ExercisePicker: View {
     @State private var selectedMuscle = "All"
     @State private var showingNewCustom = false
     @State private var detail: ExerciseRef?
+    @Query(sort: \Workout.date, order: .reverse) private var workouts: [Workout]
 
     private let equipmentFilters = ["All", "Barbell", "Dumbbell", "Cable", "Machine", "Bodyweight", "Kettlebell", "Other"]
     private var muscleFilters: [String] { ["All"] + Catalog.muscles }
@@ -49,258 +50,122 @@ struct ExercisePicker: View {
         }
     }
 
-    private var hasActiveFilters: Bool {
-        !trimmedSearch.isEmpty || selectedEquipment != "All" || selectedMuscle != "All"
+    private var recent: [String] {
+        var seen: [String] = []
+        for exercise in workouts.prefix(10).flatMap(\.exercises) where !seen.contains(exercise.name) { seen.append(exercise.name) }
+        return Array(seen.prefix(8))
     }
 
     var body: some View {
         NavigationStack {
             List {
-                filterSection
+                HStack(spacing: 10) {
+                    filterMenu("All Equipment", equipmentFilters, $selectedEquipment)
+                    filterMenu("All Muscles", muscleFilters, $selectedMuscle)
+                }
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
 
-                if !filteredCustom.isEmpty {
-                    Section("Custom Exercises") {
-                        ForEach(filteredCustom) { exercise in
-                            Button {
-                                choose(ExerciseLog(
-                                    name: exercise.name,
-                                    muscle: exercise.muscle,
-                                    notes: exercise.notes,
-                                    sets: [SetLog(reps: 10, kg: 0, done: false, type: .working)],
-                                    supersetGroup: nil,
-                                    restSeconds: 90
-                                ))
-                            } label: {
-                                exerciseRow(
-                                    name: exercise.name,
-                                    muscle: exercise.muscle,
-                                    equipment: exercise.isBodyweight ? "Bodyweight" : exercise.equipment,
-                                    isCustom: true
-                                )
-                            }
-                            .buttonStyle(.plain)
-                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                if trimmedSearch.isEmpty && selectedMuscle == "All" && selectedEquipment == "All" && !recent.isEmpty {
+                    Section("Recent Exercises") {
+                        ForEach(recent, id: \.self) { name in
+                            row(name, muscle(of: name))
+                        }
+                    }
+                }
+                Section("All Exercises") {
+                    ForEach(filteredCustom) { exercise in
+                        row(exercise.name, exercise.muscle, notes: exercise.notes, isCustom: true)
+                            .swipeActions {
                                 Button("Delete", systemImage: "trash", role: .destructive) {
                                     context.delete(exercise)
                                     try? context.save()
                                 }
                             }
-                        }
                     }
-                }
-
-                if !filteredLibrary.isEmpty {
-                    Section("Library") {
-                        ForEach(filteredLibrary) { info in
-                            Button {
-                                choose(ExerciseLog(
-                                    name: info.name,
-                                    muscle: info.muscle,
-                                    notes: "",
-                                    sets: [SetLog(reps: 10, kg: 0, done: false, type: .working)],
-                                    supersetGroup: nil,
-                                    restSeconds: 90
-                                ))
-                            } label: {
-                                exerciseRow(
-                                    name: info.name,
-                                    muscle: info.muscle,
-                                    equipment: info.equipment,
-                                    isCustom: false
-                                )
-                            }
-                            .buttonStyle(.plain)
-                        }
+                    ForEach(filteredLibrary) { info in
+                        row(info.name, info.muscle)
                     }
-                }
-
-                if filteredCustom.isEmpty && filteredLibrary.isEmpty {
-                    Section {
-                        ContentUnavailableView {
-                            Label("No Matching Exercises", systemImage: "magnifyingglass")
-                        } description: {
-                            Text(trimmedSearch.isEmpty
-                                 ? "Try clearing your equipment or muscle filters."
-                                 : "Create “\(trimmedSearch)” as a custom exercise to log it right away.")
-                        } actions: {
-                            if hasActiveFilters {
-                                Button("Clear Filters") {
-                                    withAnimation(.smooth(duration: 0.2)) {
-                                        selectedEquipment = "All"
-                                        selectedMuscle = "All"
-                                        search = ""
-                                    }
-                                }
-                                .buttonStyle(.bordered)
-                            }
-                            Button("New Custom Exercise", systemImage: "plus") {
-                                showingNewCustom = true
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .tint(CardPalette.indigo.tileColor)
-                        }
-                        .listRowBackground(Color.clear)
+                    if filteredCustom.isEmpty && filteredLibrary.isEmpty {
+                        Button("Create “\(trimmedSearch)”") { showingNewCustom = true }
                     }
                 }
             }
-            .listStyle(.insetGrouped)
+            .listStyle(.plain)
             .scrollContentBackground(.hidden)
-            .pulseScreen()
-            .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search exercises")
-            .navigationTitle("Exercises")
+            .background(Color.appCanvas)
+            .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search exercise")
+            .navigationTitle("Add Exercise")
             .navigationBarTitleDisplayMode(.inline)
-            .closeButton()
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        showingNewCustom = true
-                    } label: {
-                        Label("New Custom Exercise", systemImage: "plus")
-                    }
-                }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .primaryAction) { Button("Create") { showingNewCustom = true } }
             }
             .sheet(item: $detail) { ExerciseDetailSheet(name: $0.name) }
             .sheet(isPresented: $showingNewCustom) {
                 NewCustomExerciseSheet(initialName: trimmedSearch) { created in
-                    choose(ExerciseLog(
-                        name: created.name,
-                        muscle: created.muscle,
-                        notes: created.notes,
-                        sets: [SetLog(reps: 10, kg: 0, done: false, type: .working)],
-                        supersetGroup: nil,
-                        restSeconds: 90
-                    ))
+                    add(created.name, created.muscle, created.notes)
                 }
             }
         }
     }
 
-    private var filterSection: some View {
-        Section {
-            VStack(alignment: .leading, spacing: 10) {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(equipmentFilters, id: \.self) { equipment in
-                            FilterChip(
-                                title: equipment,
-                                isSelected: selectedEquipment == equipment,
-                                tint: CardPalette.indigo.tileColor
-                            ) {
-                                withAnimation(.smooth(duration: 0.2)) {
-                                    selectedEquipment = equipment
-                                }
+    private func muscle(of name: String) -> String {
+        customExercises.first { $0.name == name }?.muscle ?? HevyImporter.inferredMuscle(for: name)
+    }
+
+    private func add(_ name: String, _ muscle: String, _ notes: String) {
+        choose(ExerciseLog(name: name, muscle: muscle, notes: notes, sets: [SetLog()]))
+    }
+
+    private func filterMenu(_ all: String, _ options: [String], _ selection: Binding<String>) -> some View {
+        Menu {
+            Picker(all, selection: selection) {
+                ForEach(options, id: \.self) { Text($0 == "All" ? all : $0).tag($0) }
+            }
+        } label: {
+            Text(selection.wrappedValue == "All" ? all : selection.wrappedValue)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color.ink)
+                .frame(maxWidth: .infinity, minHeight: 36)
+                .background(Color.elevatedSurface, in: .rect(cornerRadius: 10))
+        }
+    }
+
+    private func row(_ name: String, _ muscle: String, notes: String = "", isCustom: Bool = false) -> some View {
+        HStack(spacing: 12) {
+            Button { add(name, muscle, notes) } label: {
+                HStack(spacing: 12) {
+                    InitialsCircle(name: name)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(name).foregroundStyle(Color.ink)
+                        HStack(spacing: 6) {
+                            Text(muscle)
+                            if isCustom {
+                                Text("Custom")
+                                    .padding(.horizontal, 6)
+                                    .background(Color.elevatedSurface, in: .rect(cornerRadius: 5))
                             }
                         }
+                        .font(.footnote)
+                        .foregroundStyle(Color.inkSecondary)
                     }
-                    .padding(.vertical, 2)
+                    Spacer()
                 }
-
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(muscleFilters, id: \.self) { muscle in
-                            let tint = muscle == "All" ? CardPalette.mint.tileColor : CardPalette.forKey(muscle).tileColor
-                            FilterChip(
-                                title: muscle,
-                                isSelected: selectedMuscle == muscle,
-                                tint: tint
-                            ) {
-                                withAnimation(.smooth(duration: 0.2)) {
-                                    selectedMuscle = muscle
-                                }
-                            }
-                        }
-                    }
-                    .padding(.vertical, 2)
-                }
+                .contentShape(.rect)
             }
-            .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
-            .listRowBackground(Color.clear)
-            .listRowSeparator(.hidden)
+            .buttonStyle(.plain)
+            Button("Details", systemImage: "info.circle.fill") { detail = ExerciseRef(name: name) }
+                .labelStyle(.iconOnly)
+                .foregroundStyle(Color.inkSecondary)
+                .buttonStyle(.borderless)
         }
-    }
-
-    private func exerciseRow(name: String, muscle: String, equipment: String, isCustom: Bool) -> some View {
-        let palette = CardPalette.forKey(muscle)
-        return HStack(spacing: 12) {
-            IconTile(
-                systemImage: equipmentSymbol(equipment),
-                color: palette.tileColor,
-                size: 32
-            )
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(name)
-                        .font(.rowTitle)
-                        .foregroundStyle(Color.ink)
-                    if isCustom {
-                        Text("Custom")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(CardPalette.indigo.accent)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(CardPalette.indigo.tileColor.opacity(0.16), in: .capsule)
-                    }
-                }
-                Text("\(muscle) · \(equipment)")
-                    .font(.note)
-                    .foregroundStyle(Color.inkSecondary)
-            }
-            Spacer(minLength: 8)
-            Button { detail = ExerciseRef(name: name) } label: {
-                Image(systemName: "info.circle").font(.symbolLarge).frame(width: 36, height: 36)
-            }
-            .buttonStyle(.borderless)
-            .accessibilityLabel("Details for \(name)")
-            Image(systemName: "plus.circle.fill")
-                .font(.symbolLarge)
-                .foregroundStyle(palette.accent)
-                .accessibilityHidden(true)
-        }
-        .padding(.vertical, 4)
-        .contentShape(.rect)
-    }
-
-    private func equipmentSymbol(_ equipment: String) -> String {
-        switch equipment.lowercased() {
-        case "bodyweight": "figure.strengthtraining.functional"
-        case "cable": "arrow.left.and.right"
-        case "machine": "gearshape.2.fill"
-        case "kettlebell": "scalemass.fill"
-        case "dumbbell": "dumbbell.fill"
-        default: "dumbbell.fill"
-        }
+        .listRowBackground(Color.clear)
     }
 
     private func choose(_ log: ExerciseLog) {
         pick(log)
         dismiss()
-    }
-}
-
-private struct FilterChip: View {
-    let title: String
-    let isSelected: Bool
-    let tint: Color
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(.badge)
-                .foregroundStyle(isSelected ? Color.white : Color.ink)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 7)
-                .background(
-                    isSelected ? AnyShapeStyle(tint) : AnyShapeStyle(Color.elevatedSurface),
-                    in: .capsule
-                )
-                .overlay(
-                    Capsule()
-                        .strokeBorder(isSelected ? tint.opacity(0.6) : Color.cardBorder, lineWidth: 0.75)
-                )
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 

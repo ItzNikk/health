@@ -131,7 +131,12 @@ struct LockView: View {
     }
 }
 
-enum AppTab: Hashable { case home, insights, workouts, coach, settings, search }
+enum AppTab: Hashable { case home, workouts, profile, insights, coach, settings, search, dashboard
+    var isTab: Bool { [.home, .workouts, .profile].contains(self) }
+}
+
+extension AppTab: Identifiable {
+    var id: Self { self }
 
 @MainActor @Observable
 final class Router {
@@ -140,18 +145,34 @@ final class Router {
 
 struct MainTabs: View {
     @Environment(Router.self) private var router
+    @State private var screen: AppTab?
 
     var body: some View {
         @Bindable var router = router
         TabView(selection: $router.tab) {
-            Tab("Home", systemImage: "house.fill", value: AppTab.home) { HomeView() }
-            Tab("Insights", systemImage: "chart.xyaxis.line", value: AppTab.insights) { InsightsView() }
-            Tab("Workout", systemImage: "dumbbell.fill", value: AppTab.workouts) { WorkoutsView() }
-            Tab("Coach", systemImage: "sparkles", value: AppTab.coach) { CoachView() }
-            Tab("Settings", systemImage: "gearshape.fill", value: AppTab.settings) { SettingsView(embedded: true) }
-            Tab("Search", systemImage: "magnifyingglass", value: AppTab.search, role: .search) { GlobalSearchView() }
+            Tab("Home", systemImage: "house", value: AppTab.home) { FeedView() }
+            Tab("Workout", systemImage: "dumbbell", value: AppTab.workouts) { WorkoutsView() }
+            Tab("Profile", systemImage: "person", value: AppTab.profile) { ProfileView() }
         }
         .tabBarMinimizeBehavior(.never)
+        // Anything that is not one of the three tabs opens as a sheet.
+        .onChange(of: router.tab) { old, new in
+            guard !new.isTab else { return }
+            screen = new
+            router.tab = old.isTab ? old : .home
+        }
+        .sheet(item: $screen) { item in
+            Group {
+                switch item {
+                case .insights: InsightsView()
+                case .coach: CoachView()
+                case .settings: SettingsView()
+                case .search: GlobalSearchView()
+                default: HomeView()
+                }
+            }
+            .presentationDragIndicator(.visible)
+        }
         .sensoryFeedback(.selection, trigger: router.tab)
     }
 }

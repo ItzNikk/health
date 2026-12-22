@@ -114,6 +114,7 @@ struct WorkoutsView: View {
     @Query(sort: \Workout.date, order: .reverse) private var workouts: [Workout]
 
     @State private var draft: WorkoutDraft?
+    @State private var showRoutines = true
     @State private var editing: Routine?
     @State private var showingImport = false
     @State private var showingReorder = false
@@ -143,8 +144,6 @@ struct WorkoutsView: View {
                     routinesCard
                         .staggeredAppear(index: savedDraft == nil ? 1 : 2)
 
-                    historyCard
-                        .staggeredAppear(index: savedDraft == nil ? 2 : 3)
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
@@ -313,8 +312,14 @@ struct WorkoutsView: View {
                 }
                 .padding(.vertical, 6)
             } else {
+                Button { withAnimation { showRoutines.toggle() } } label: {
+                    Label("My Routines (\(routines.count))", systemImage: showRoutines ? "arrowtriangle.down.fill" : "arrowtriangle.right.fill")
+                        .font(.subheadline)
+                        .foregroundStyle(Color.inkSecondary)
+                }
+                .buttonStyle(.plain)
                 VStack(spacing: 10) {
-                    ForEach(routines) { routine in
+                    ForEach(showRoutines ? routines : []) { routine in
                         routineCardRow(routine)
                     }
                 }
@@ -402,113 +407,7 @@ struct WorkoutsView: View {
         .padding(14)
         .background(Color.surface, in: .rect(cornerRadius: 14))
     }
-
-    // MARK: History Card
-
-    private var historyCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Text("History").font(.title3.bold())
-                Spacer()
-                Button {
-                    showingImport = true
-                } label: {
-                    Label("Import Hevy", systemImage: "square.and.arrow.down")
-                        .font(.metricCaption)
-                }
-                .buttonStyle(.bordered)
-                .tint(CardPalette.ocean.accent)
-            }
-
-            Toggle("Filter by day", isOn: $filterByDay.animation(.smooth(duration: 0.25)))
-                .tint(CardPalette.mint.tileColor)
-                .font(.rowSubtitle)
-
-            if filterByDay {
-                DatePicker("Day", selection: $day, displayedComponents: .date)
-                    .datePickerStyle(.graphical)
-            }
-
-            if history.isEmpty {
-                ContentUnavailableView(
-                    filterByDay ? "No Workouts on This Day" : "No Workouts Yet",
-                    systemImage: "dumbbell",
-                    description: Text(filterByDay
-                                      ? "Pick another date or turn off the day filter."
-                                      : "Start an empty workout or import your Hevy CSV history.")
-                )
-            } else {
-                ForEach(history) { workout in
-                    NavigationLink {
-                        WorkoutDetail(workout: workout)
-                    } label: {
-                        WorkoutRow(workout: workout, units: units)
-                            .padding(14)
-                            .background(Color.surface, in: .rect(cornerRadius: 14))
-                    }
-                    .buttonStyle(PressableStyle())
-                    .contextMenu {
-                        Button("Delete", systemImage: "trash", role: .destructive) {
-                            context.delete(workout)
-                            try? context.save()
-                        }
-                    }
-                }
-            }
-        }
-        .colorfulCard(.neutral)
-    }
 }
-
-// MARK: - Reorder Routines Sheet
-
-private struct ReorderRoutinesSheet: View {
-    @Environment(\.modelContext) private var context
-    @Environment(\.dismiss) private var dismiss
-    @Query(sort: [SortDescriptor(\Routine.order), SortDescriptor(\Routine.name)]) private var routines: [Routine]
-
-    var body: some View {
-        NavigationStack {
-            List {
-                ForEach(routines) { routine in
-                    HStack(spacing: 12) {
-                        IconTile(systemImage: "dumbbell.fill", color: CardPalette.indigo.tileColor, size: 28)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(routine.name).font(.rowTitle).foregroundStyle(Color.ink)
-                            Text("\(routine.exercises.count) exercises").font(.note).foregroundStyle(Color.inkSecondary)
-                        }
-                    }
-                }
-                .onMove(perform: move)
-            }
-            .environment(\.editMode, .constant(.active))
-            .scrollContentBackground(.hidden)
-            .pulseScreen()
-            .navigationTitle("Reorder Routines")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") {
-                        try? context.save()
-                        dismiss()
-                    }
-                    .fontWeight(.semibold)
-                }
-            }
-        }
-    }
-
-    private func move(from source: IndexSet, to destination: Int) {
-        var reordered = routines
-        reordered.move(fromOffsets: source, toOffset: destination)
-        for (index, routine) in reordered.enumerated() {
-            routine.order = index
-        }
-        try? context.save()
-    }
-}
-
-// MARK: - Workout History Row
 
 struct WorkoutRow: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -810,6 +709,18 @@ struct WorkoutEditor: View {
                 }
 
                 Section {
+                    if exercises.isEmpty {
+                        VStack(spacing: 8) {
+                            Image(systemName: "dumbbell").font(.largeTitle).foregroundStyle(Color.inkSecondary)
+                            Text("Get started").font(.headline)
+                            Text("Add an exercise to start your workout").font(.subheadline).foregroundStyle(Color.inkSecondary)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 24)
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                    }
+
                     Button {
                         picking = true
                     } label: {
@@ -823,6 +734,15 @@ struct WorkoutEditor: View {
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
 
+                    HStack(spacing: 10) {
+                    Button { showSessionDetails = true } label: {
+                        Text("Settings")
+                            .font(.headline)
+                            .foregroundStyle(Color.ink)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .background(Color.surface, in: .rect(cornerRadius: 10))
+                    }
+                    .buttonStyle(.plain)
                     Button(role: .destructive) { confirmDiscard = true } label: {
                         Text("Discard Workout")
                             .font(.headline)
@@ -831,6 +751,7 @@ struct WorkoutEditor: View {
                             .background(Color.surface, in: .rect(cornerRadius: 10))
                     }
                     .buttonStyle(.plain)
+                    }
                     .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
@@ -863,6 +784,7 @@ struct WorkoutEditor: View {
             }
             .safeAreaInset(edge: .bottom) { restBar }
             .sheet(item: $detail) { ExerciseDetailSheet(name: $0.name) }
+            .sheet(isPresented: $showSessionDetails) { sessionSettings }
             .sheet(isPresented: $showingPlates) { PlateCalculator(metric: units.metric) }
             .sheet(isPresented: $picking, onDismiss: { replacing = nil }) {
                 ExercisePicker { newExercise in
@@ -922,7 +844,12 @@ struct WorkoutEditor: View {
             }
             Divider()
 
-            DisclosureGroup("Session Details", isExpanded: $showSessionDetails) {
+        }
+    }
+
+    private var sessionSettings: some View {
+        NavigationStack {
+            ScrollView {
                 VStack(spacing: 10) {
                     TextField("Workout name", text: $name)
                         .padding(10)
@@ -942,10 +869,10 @@ struct WorkoutEditor: View {
                         .padding(10)
                         .fieldBackground(cornerRadius: 10)
                 }
-                .padding(.top, 8)
+                .padding(16)
             }
-            .font(.caption.weight(.semibold))
-            .tint(Color.inkSecondary)
+            .navigationTitle("Workout Settings")
+            .closeButton()
         }
     }
 
