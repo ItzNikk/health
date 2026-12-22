@@ -64,11 +64,20 @@ struct RootView: View {
             SimulatorSeed.seedIfRequested(context: context)
             #endif
             ExerciseRename.run(context)
+            if profiles.first?.onboarded == true {
+                StepsService.shared.start()
+            }
             if faceLock { await unlock() }
+        }
+        .onChange(of: profiles.first?.onboarded == true) { _, ready in
+            if ready {
+                StepsService.shared.start()
+            }
         }
         .onChange(of: phase) { _, newPhase in
             if newPhase == .background { unlocked = false }
             if newPhase == .active, profiles.first?.onboarded == true {
+                StepsService.shared.start()
                 Task {
                     await HealthService.shared.syncIfEnabled(context: context)
                     try? await GoogleHealth.sync(context: context)

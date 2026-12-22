@@ -102,8 +102,7 @@ struct MainExercisesView: View {
     @Query private var workouts: [Workout]
 
     var body: some View {
-        let counts = Dictionary(grouping: workouts.flatMap(\.exercises), by: \.name).mapValues(\.count)
-            .sorted { $0.value == $1.value ? $0.key < $1.key : $0.value > $1.value }
+        let counts = exerciseCounts()
         List(counts, id: \.key) { entry in
             NavigationLink {
                 ExerciseDetailView(name: entry.key)
@@ -119,6 +118,16 @@ struct MainExercisesView: View {
         }
         .pulseScreen()
         .navigationTitle("Main exercises")
+    }
+
+    private func exerciseCounts() -> [(key: String, value: Int)] {
+        var counts: [String: Int] = [:]
+        for workout in workouts {
+            for exercise in workout.exercises {
+                counts[exercise.name, default: 0] += 1
+            }
+        }
+        return counts.sorted { $0.value == $1.value ? $0.key < $1.key : $0.value > $1.value }
     }
 }
 

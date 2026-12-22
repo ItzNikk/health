@@ -308,7 +308,6 @@ enum CoachService {
     @MainActor
     static func quickInsights(context: ModelContext) -> [String] {
         var insights: [String] = []
-        let profile = context.all(Profile.self).first
         let workouts = context.all(Workout.self)
         let weights = context.all(WeightEntry.self).map { Point(date: $0.date, value: $0.kg) }
 
