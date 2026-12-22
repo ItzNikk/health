@@ -14,9 +14,9 @@ concurrency:
 
 jobs:
   build-test-release:
-    # macos-26-intel uses the x64 pool to avoid macOS arm64 capacity queue timeouts.
-    runs-on: macos-26-intel
-    timeout-minutes: 45
+    # Build with Xcode 27 / iOS 27 SDK.
+    runs-on: xcode-27
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@v7
