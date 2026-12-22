@@ -697,7 +697,7 @@ struct CoachSettingsView: View {
                         }
                     } header: { Text("Your AI Service") } footer: {
                         if provider == CoachProvider.gemini.rawValue {
-                            Text("Uses Google's native Gemini API with x-goog-api-key. Create a key at aistudio.google.com/apikey. Model defaults to gemini-2.5-flash.")
+                            Text("Uses Google's native Gemini API with x-goog-api-key. Create a key at aistudio.google.com/apikey. Model defaults to gemini-3.5-flash-lite.")
                         } else {
                             Text("OpenAI-style endpoints usually end in /v1/chat/completions, Anthropic in /v1/messages. A proxy you control is safer than a raw provider key.")
                         }
@@ -739,7 +739,13 @@ struct CoachSettingsView: View {
                     }
                 }
             }
-            .onAppear { key = Keychain.read() }
+            .onAppear {
+                key = Keychain.read()
+                if provider == CoachProvider.gemini.rawValue && (model.isEmpty || model == "gemini-2.5-flash") {
+                    model = CoachPreset.gemini.defaultModel
+                    endpoint = CoachPreset.gemini.endpoint
+                }
+            }
             .onChange(of: key) { _, newValue in
                 if embedded { Keychain.save(newValue) }
             }

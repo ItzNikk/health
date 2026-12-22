@@ -50,7 +50,7 @@ enum CoachPreset: String, CaseIterable, Identifiable {
     var endpoint: String {
         switch self {
         case .openAI: "https://api.openai.com/v1/chat/completions"
-        case .gemini: "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
+        case .gemini: "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent"
         case .groq: "https://api.groq.com/openai/v1/chat/completions"
         case .openRouter: "https://openrouter.ai/api/v1/chat/completions"
         case .anthropic: "https://api.anthropic.com/v1/messages"
@@ -59,7 +59,7 @@ enum CoachPreset: String, CaseIterable, Identifiable {
     var defaultModel: String {
         switch self {
         case .openAI: "gpt-4o-mini"
-        case .gemini: "gemini-2.5-flash"
+        case .gemini: "gemini-3.5-flash-lite"
         case .groq: "llama-3.3-70b-versatile"
         case .openRouter: "openai/gpt-4o-mini"
         case .anthropic: "claude-sonnet-5-6"
@@ -252,9 +252,14 @@ enum CoachService {
 
     static func resolvedGeminiEndpoint(endpoint: String, model: String) -> String {
         let trimmedModel = model.trimmingCharacters(in: .whitespacesAndNewlines)
-        let activeModel = trimmedModel.isEmpty ? "gemini-2.5-flash" : trimmedModel
+        let activeModel: String
+        if trimmedModel.isEmpty || trimmedModel == "gemini-2.5-flash" || trimmedModel == "models/gemini-2.5-flash" {
+            activeModel = "gemini-3.5-flash-lite"
+        } else {
+            activeModel = trimmedModel.replacingOccurrences(of: "models/", with: "")
+        }
         let trimmedURL = endpoint.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmedURL.isEmpty || trimmedURL.contains("/openai/") {
+        if trimmedURL.isEmpty || trimmedURL.contains("/openai/") || trimmedURL.contains("gemini-2.5-flash") {
             return "https://generativelanguage.googleapis.com/v1beta/models/\(activeModel):generateContent"
         }
         return trimmedURL
