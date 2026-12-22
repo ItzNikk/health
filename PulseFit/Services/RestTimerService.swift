@@ -160,9 +160,12 @@ final class RestTimerService {
 
         if let existing = currentActivity {
             if existing.activityState == .active || existing.activityState == .stale {
-                let content = ActivityContent(state: state, staleDate: state.endTime)
-                Task {
-                    await existing.update(content)
+                let activityID = existing.id
+                let staleDate = state.endTime
+                Task.detached {
+                    guard let activity = Activity<RestTimerAttributes>.activities.first(where: { $0.id == activityID }) else { return }
+                    let content = ActivityContent(state: state, staleDate: staleDate)
+                    await activity.update(content)
                 }
                 return
             } else {
@@ -186,26 +189,29 @@ final class RestTimerService {
 
     private func updateActivity(state: RestTimerAttributes.ContentState) {
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
-        guard let activity = currentActivity else { return }
-        let content = ActivityContent(state: state, staleDate: state.endTime)
-        Task {
+        guard let activityID = currentActivity?.id else { return }
+        let staleDate = state.endTime
+        Task.detached {
+            guard let activity = Activity<RestTimerAttributes>.activities.first(where: { $0.id == activityID }) else { return }
+            let content = ActivityContent(state: state, staleDate: staleDate)
             await activity.update(content)
         }
     }
 
     private func endActivity(immediate: Bool) {
-        let activity = currentActivity
+        let activityID = currentActivity?.id
         currentActivity = nil
-        guard let activity else { return }
+        guard let activityID else { return }
 
         let finalState = RestTimerAttributes.ContentState(
             endTime: .now,
             exerciseName: exerciseName,
             totalSeconds: totalSeconds
         )
-        let content = ActivityContent(state: finalState, staleDate: nil)
         let policy: ActivityUIDismissalPolicy = immediate ? .immediate : .default
-        Task {
+        Task.detached {
+            guard let activity = Activity<RestTimerAttributes>.activities.first(where: { $0.id == activityID }) else { return }
+            let content = ActivityContent(state: finalState, staleDate: nil)
             await activity.end(content, dismissalPolicy: policy)
         }
     }
