@@ -7,27 +7,65 @@ import CryptoKit
 @MainActor
 enum GoogleHealth {
     struct Failure: LocalizedError { let errorDescription: String? }
-    static var clientID: String { UserDefaults.standard.string(forKey: "googleClientID") ?? "" }
+
+    /// Prefers a user-entered override; otherwise uses GOOGLE_CLIENT_ID baked into Info.plist at build time.
+    static var bundledClientID: String {
+        let raw = (Bundle.main.object(forInfoDictionaryKey: "GOOGLE_CLIENT_ID") as? String ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return raw.hasPrefix("$(") ? "" : raw
+    }
+
+    static var clientID: String {
+        let override = (UserDefaults.standard.string(forKey: "googleClientID") ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return override.isEmpty ? bundledClientID : override
+    }
+
+    static var isConfigured: Bool {
+        clientID.hasSuffix(".apps.googleusercontent.com")
+    }
+
     static var connected: Bool { token != nil }
 
     static func connect(_ web: WebAuthenticationSession) async throws {
-        let id = clientID.trimmingCharacters(in: .whitespacesAndNewlines)
+        let id = clientID
+        guard id.hasSuffix(".apps.googleusercontent.com") else {
+            throw Failure(errorDescription: "Enter a valid iOS Google OAuth Client ID ending in .apps.googleusercontent.com.")
+        }
         let scheme = id.split(separator: ".").reversed().joined(separator: ".")
         let redirect = scheme + ":/oauth2redirect"
         let verifier = UUID().uuidString + UUID().uuidString
         let challenge = Data(SHA256.hash(data: Data(verifier.utf8))).base64EncodedString()
-            .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
         let scopes = ["activity_and_fitness", "health_metrics_and_measurements", "sleep"]
-            .map { "https://www.googleapis.com/auth/googlehealth.\($0).readonly" }.joined(separator: " ")
+            .map { "https://www.googleapis.com/auth/googlehealth.\($0).readonly" }
+            .joined(separator: " ")
         var url = URLComponents(string: "https://accounts.google.com/o/oauth2/v2/auth")!
-        url.queryItems = ["client_id": id, "redirect_uri": redirect, "response_type": "code", "scope": scopes,
-                          "code_challenge": challenge, "code_challenge_method": "S256"].map { URLQueryItem(name: $0.key, value: $0.value) }
+        url.queryItems = [
+            "client_id": id,
+            "redirect_uri": redirect,
+            "response_type": "code",
+            "scope": scopes,
+            "access_type": "offline",
+            "prompt": "consent",
+            "code_challenge": challenge,
+            "code_challenge_method": "S256"
+        ].map { URLQueryItem(name: $0.key, value: $0.value) }
         let back = try await web.authenticate(using: url.url!, callbackURLScheme: scheme)
         guard let code = URLComponents(url: back, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "code" })?.value
         else { throw Failure(errorDescription: "Google did not grant access.") }
-        let json = try await exchange(["client_id": id, "code": code, "code_verifier": verifier,
-                                       "redirect_uri": redirect, "grant_type": "authorization_code"])
-        guard let refresh = json["refresh_token"] as? String else { throw Failure(errorDescription: "No refresh token returned.") }
+        let json = try await exchange([
+            "client_id": id,
+            "code": code,
+            "code_verifier": verifier,
+            "redirect_uri": redirect,
+            "grant_type": "authorization_code"
+        ])
+        guard let refresh = json["refresh_token"] as? String else {
+            throw Failure(errorDescription: "No refresh token returned. Try signing in again and granting all requested permissions.")
+        }
         token = refresh
     }
 
@@ -35,7 +73,7 @@ enum GoogleHealth {
 
     /// Last 30 days.
     static func sync(context: ModelContext) async throws {
-        guard let refresh = token else { return }
+        guard let refresh = token, !clientID.isEmpty else { return }
         let auth = try await exchange(["client_id": clientID, "refresh_token": refresh, "grant_type": "refresh_token"])
         guard let access = auth["access_token"] as? String else { throw Failure(errorDescription: "Sign in again.") }
         let calendar = Calendar.current
@@ -135,36 +173,133 @@ enum GoogleHealth {
 struct GoogleHealthSettings: View {
     @Environment(\.modelContext) private var context
     @Environment(\.webAuthenticationSession) private var web
-    @AppStorage("googleClientID") private var clientID = ""
+    @AppStorage("googleClientID") private var overrideClientID = ""
     @State private var connected = GoogleHealth.connected
     @State private var message = ""
     @State private var busy = false
+    @State private var showAdvanced = GoogleHealth.bundledClientID.isEmpty
+
+    private var ready: Bool {
+        let candidate = overrideClientID.trimmingCharacters(in: .whitespacesAndNewlines)
+        let active = candidate.isEmpty ? GoogleHealth.bundledClientID : candidate
+        return active.hasSuffix(".apps.googleusercontent.com")
+    }
 
     var body: some View {
-        Form {
-            Section("Google OAuth client ID (iOS)") {
-                TextField("…apps.googleusercontent.com", text: $clientID)
-                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+        ScrollView {
+            VStack(spacing: 16) {
+                heroCard
+
+                if !message.isEmpty {
+                    HStack(alignment: .top, spacing: 10) {
+                        IconTile(systemImage: "info.circle.fill", color: CardPalette.ocean.tileColor, size: 26)
+                        Text(message).font(.note).foregroundStyle(Color.ink)
+                    }
+                    .colorfulCard(.ocean, cornerRadius: 20, padding: 14)
+                }
+
+                VStack(alignment: .leading, spacing: 10) {
+                    DisclosureGroup("OAuth Client ID Setup", isExpanded: $showAdvanced) {
+                        VStack(alignment: .leading, spacing: 10) {
+                            if !GoogleHealth.bundledClientID.isEmpty {
+                                StatusPill(text: "Built-in Client ID ready", symbol: "checkmark.circle.fill", color: .success)
+                            }
+                            Text("Paste your iOS OAuth Client ID (optional if built into the app via GitHub secret GOOGLE_CLIENT_ID).")
+                                .font(.note)
+                                .foregroundStyle(Color.inkSecondary)
+                            TextField("…apps.googleusercontent.com", text: $overrideClientID)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                                .font(.identifier)
+                                .padding(12)
+                                .fieldBackground()
+                            Text("Bundle ID: com.pulsefit.tracker")
+                                .font(.identifier)
+                                .foregroundStyle(Color.inkSecondary)
+                        }
+                        .padding(.top, 8)
+                    }
+                    .font(.rowTitle)
+                    .foregroundStyle(Color.ink)
+                }
+                .colorfulCard(.neutral)
             }
-            Section {
-                Button(connected ? "Sync now" : "Connect and sync") {
+            .padding(16)
+            .frame(maxWidth: 680)
+            .frame(maxWidth: .infinity)
+        }
+        .pulseScreen()
+        .navigationTitle("Google Health")
+    }
+
+    private var heroCard: some View {
+        let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
+        return VStack(alignment: .leading, spacing: 14) {
+            AdaptiveStack(alignment: .leading, spacing: 12) {
+                Image(systemName: "waveform.path.ecg")
+                    .font(.symbolHero)
+                    .foregroundStyle(.white)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(connected ? "Google Health Connected" : "Sign in with Google")
+                        .font(.detailTitle)
+                        .foregroundStyle(.white)
+                    Text("Syncs steps, sleep, and weight directly—no Apple Health entitlement needed.")
+                        .font(.cardDetail)
+                        .foregroundStyle(Color.white.opacity(0.92))
+                }
+            }
+
+            AdaptiveStack(alignment: .leading, spacing: 10) {
+                Button {
                     busy = true
+                    message = ""
                     Task {
                         do {
                             if !connected { try await GoogleHealth.connect(web) }
                             connected = true
                             try await GoogleHealth.sync(context: context)
-                            message = "Synced \(Date.now.formatted(date: .abbreviated, time: .shortened))"
-                        } catch { message = error.localizedDescription }
+                            message = "Synced \(Date.now.formatted(date: .abbreviated, time: .shortened))."
+                        } catch {
+                            message = error.localizedDescription
+                        }
                         busy = false
                     }
+                } label: {
+                    Label(
+                        busy ? "Connecting…" : connected ? "Sync Now" : "Sign in with Google",
+                        systemImage: connected ? "arrow.clockwise" : "person.crop.circle.badge.checkmark"
+                    )
+                    .font(.buttonLabel)
+                    .frame(maxWidth: .infinity, minHeight: 44)
                 }
-                .disabled(busy || clientID.isEmpty)
-                if connected { Button("Disconnect", role: .destructive) { GoogleHealth.disconnect(); connected = false } }
-                if busy { ProgressView() }
-                if !message.isEmpty { Text(message).font(.footnote) }
+                .buttonStyle(.borderedProminent)
+                .tint(.white)
+                .foregroundStyle(Color(hex: 0x03598C))
+                .disabled(busy || !ready)
+
+                if connected {
+                    Button("Disconnect", role: .destructive) {
+                        GoogleHealth.disconnect()
+                        connected = false
+                        message = "Disconnected Google Health."
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(.white)
+                }
             }
         }
-        .navigationTitle("Google Health")
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            LinearGradient(
+                colors: [Color(hex: 0x0284C7), Color(hex: 0x2563EB), Color(hex: 0x4F46E5)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            ),
+            in: shape
+        )
+        .overlay(shape.strokeBorder(Color.white.opacity(0.24), lineWidth: 1))
+        .shadow(color: Color(hex: 0x2563EB).opacity(0.28), radius: 16, x: 0, y: 8)
     }
 }

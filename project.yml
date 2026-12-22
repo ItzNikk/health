@@ -19,12 +19,14 @@ targets:
         # Never change this: a new identifier means a new, empty sandbox.
         PRODUCT_BUNDLE_IDENTIFIER: com.pulsefit.tracker
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        GOOGLE_CLIENT_ID: ""
     info:
       path: Generated/Info.plist
       properties:
         CFBundleDisplayName: PulseFit
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        GOOGLE_CLIENT_ID: $(GOOGLE_CLIENT_ID)
         UILaunchScreen: {}
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
