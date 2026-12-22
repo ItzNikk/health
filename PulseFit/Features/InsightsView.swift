@@ -470,7 +470,7 @@ struct AISummaryCard: View {
 
                 Text("AI Coach Summary")
                     .font(.cardTitle)
-                    .foregroundStyle(Color.ink)
+                    .gradientForeground([Color(hex: 0x818CF8), Color(hex: 0xEC4899)])
 
                 Spacer()
 

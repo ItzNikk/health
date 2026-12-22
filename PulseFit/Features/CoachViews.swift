@@ -28,11 +28,50 @@ struct CoachView: View {
                     heroCard
                         .staggeredAppear(index: 0)
 
+                    NavigationLink {
+                        ScienceHubView()
+                    } label: {
+                        HStack(spacing: 12) {
+                            ZStack {
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .fill(
+                                        LinearGradient(
+                                            colors: [Color(hex: 0x34D399), Color(hex: 0x38BDF8)],
+                                            startPoint: .topLeading,
+                                            endPoint: .bottomTrailing
+                                        )
+                                    )
+                                    .frame(width: 40, height: 40)
+                                Image(systemName: "flask.fill")
+                                    .font(.subheadline.weight(.bold))
+                                    .foregroundStyle(.white)
+                            }
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Protein & Latest Science")
+                                    .font(.rowTitle)
+                                    .gradientForeground([Color(hex: 0x34D399), Color(hex: 0x38BDF8)])
+                                Text("Circular protein dial, tips & live PubMed studies")
+                                    .font(.caption)
+                                    .foregroundStyle(Color.inkSecondary)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(Color.inkSecondary)
+                        }
+                        .padding(14)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color(hex: 0x34D399).opacity(0.32), lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                    .staggeredAppear(index: 1)
+
                     liveInsightsCard
-                        .staggeredAppear(index: 1)
+                        .staggeredAppear(index: 2)
 
                     quickActionsGrid
-                        .staggeredAppear(index: 2)
+                        .staggeredAppear(index: 3)
 
                     VStack(alignment: .leading, spacing: 10) {
                         SectionHeading("Conversations", symbol: "bubble.left.and.bubble.right.fill", color: CardPalette.lavender.tileColor)

@@ -86,24 +86,71 @@ struct DailyProgressWidgetView: View {
                 }
             }
         case .systemMedium:
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Label("PulseFit Today", systemImage: "heart.fill")
-                        .font(.caption.bold())
-                        .foregroundStyle(WidgetPalette.rose)
-                    Spacer()
-                    if snap.streakDays > 0 {
-                        Label("\(snap.streakDays)d streak", systemImage: "flame.fill")
+            HStack(spacing: 14) {
+                ZStack {
+                    Circle()
+                        .stroke(WidgetPalette.emerald.opacity(0.18), lineWidth: 9)
+                    Circle()
+                        .trim(from: 0, to: snap.stepProgress)
+                        .stroke(
+                            AngularGradient(
+                                colors: [WidgetPalette.emerald, Color(red: 0.22, green: 0.74, blue: 0.97), WidgetPalette.indigo, WidgetPalette.emerald],
+                                center: .center,
+                                startAngle: .degrees(-90),
+                                endAngle: .degrees(270)
+                            ),
+                            style: StrokeStyle(lineWidth: 9, lineCap: .round)
+                        )
+                        .rotationEffect(.degrees(-90))
+                    VStack(spacing: 0) {
+                        Image(systemName: "figure.walk")
                             .font(.caption2.bold())
-                            .foregroundStyle(WidgetPalette.amber)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
-                            .background(WidgetPalette.amber.opacity(0.16), in: Capsule())
+                            .foregroundStyle(WidgetPalette.emerald)
+                        Text("\(Int(snap.stepProgress * 100))%")
+                            .font(.caption.bold().monospacedDigit())
+                            .foregroundStyle(.white)
                     }
                 }
-                HStack(spacing: 12) {
-                    metricBar("Steps", value: "\(Int(snap.steps))", goal: "\(Int(snap.stepGoal))", progress: snap.stepProgress, color: WidgetPalette.emerald)
-                    metricBar("Workouts", value: "\(snap.weekWorkouts)", goal: "\(snap.weeklyTarget)", progress: min(Double(snap.weekWorkouts) / Double(max(snap.weeklyTarget, 1)), 1), color: WidgetPalette.indigo)
+                .frame(width: 72, height: 72)
+
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text("STEPS TODAY")
+                            .font(.system(size: 10, weight: .bold))
+                            .tracking(0.6)
+                            .foregroundStyle(WidgetPalette.secondaryText)
+                        Spacer()
+                        if snap.streakDays > 0 {
+                            Label("\(snap.streakDays)d", systemImage: "flame.fill")
+                                .font(.caption2.bold())
+                                .foregroundStyle(WidgetPalette.amber)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(WidgetPalette.amber.opacity(0.16), in: Capsule())
+                        }
+                    }
+
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Text(Int(snap.steps).formatted())
+                            .font(.title2.bold().monospacedDigit())
+                            .foregroundStyle(
+                                LinearGradient(
+                                    colors: [WidgetPalette.emerald, Color(red: 0.22, green: 0.74, blue: 0.97)],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                        Text("/ \(Int(snap.stepGoal).formatted())")
+                            .font(.caption2)
+                            .foregroundStyle(WidgetPalette.secondaryText)
+                    }
+
+                    HStack(spacing: 10) {
+                        Label(String(format: "%.1f km", snap.steps * 0.00076), systemImage: "map.fill")
+                        Label("\(snap.weekWorkouts)/\(snap.weeklyTarget) wkts", systemImage: "dumbbell.fill")
+                    }
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(WidgetPalette.secondaryText)
                 }
             }
             .foregroundStyle(.white)
@@ -297,13 +344,39 @@ struct WeightTrainingWidget: Widget {
 
 #if canImport(ActivityKit)
 struct RestTimerLiveActivity: Widget {
+    private func activityStyle(isResting: Bool, workoutName: String, exerciseName: String) -> (icon: String, accent: Color, secondary: Color, tag: String) {
+        if isResting {
+            return ("timer", WidgetPalette.coral, WidgetPalette.amber, "REST BREAK")
+        }
+        let text = (exerciseName + " " + workoutName).lowercased()
+        if text.contains("run") || text.contains("jog") || text.contains("sprint") || text.contains("cardio") {
+            return ("figure.run", WidgetPalette.emerald, Color(red: 0.22, green: 0.74, blue: 0.97), "CARDIO")
+        } else if text.contains("bike") || text.contains("cycle") || text.contains("spin") {
+            return ("bicycle", Color(red: 0.22, green: 0.74, blue: 0.97), WidgetPalette.indigo, "CYCLING")
+        } else if text.contains("yoga") || text.contains("stretch") || text.contains("mobility") {
+            return ("figure.mind.and.body", Color(red: 0.65, green: 0.55, blue: 0.98), WidgetPalette.rose, "MOBILITY")
+        } else if text.contains("leg") || text.contains("squat") || text.contains("lunge") || text.contains("calf") || text.contains("quad") || text.contains("hamstring") || text.contains("glute") {
+            return ("figure.walk", WidgetPalette.amber, WidgetPalette.coral, "LEG DAY")
+        } else if text.contains("pull") || text.contains("row") || text.contains("lat") || text.contains("back") || text.contains("deadlift") {
+            return ("figure.rowing", Color(red: 0.22, green: 0.74, blue: 0.97), WidgetPalette.indigo, "PULL DAY")
+        } else if text.contains("push") || text.contains("chest") || text.contains("bench") || text.contains("press") || text.contains("dip") {
+            return ("figure.strengthtraining.traditional", WidgetPalette.rose, WidgetPalette.coral, "PUSH DAY")
+        } else if text.contains("core") || text.contains("ab") || text.contains("plank") || text.contains("crunch") {
+            return ("figure.core.training", Color(red: 0.65, green: 0.55, blue: 0.98), WidgetPalette.emerald, "CORE")
+        } else if text.contains("arm") || text.contains("curl") || text.contains("bicep") || text.contains("tricep") {
+            return ("dumbbell.fill", WidgetPalette.indigo, WidgetPalette.rose, "ARMS")
+        }
+        return ("figure.strengthtraining.traditional", WidgetPalette.emerald, WidgetPalette.indigo, "LIVE SESSION")
+    }
+
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: RestTimerAttributes.self) { context in
             let isResting = context.state.endTime > .now && !context.isStale
             let range = timerRange(for: context.state)
-            let accent = isResting ? WidgetPalette.coral : WidgetPalette.emerald
-            let badgeIcon = isResting ? "timer" : "figure.strengthtraining.traditional"
-            let secondaryColor = isResting ? WidgetPalette.amber : WidgetPalette.indigo
+            let style = activityStyle(isResting: isResting, workoutName: context.attributes.workoutName, exerciseName: context.state.exerciseName)
+            let accent = style.accent
+            let badgeIcon = style.icon
+            let secondaryColor = style.secondary
 
             ZStack {
                 LinearGradient(
@@ -336,7 +409,7 @@ struct RestTimerLiveActivity: Widget {
                                 HStack(spacing: 4) {
                                     Image(systemName: isResting ? "flame.fill" : "bolt.fill")
                                         .font(.system(size: 9, weight: .bold))
-                                    Text(isResting ? "REST BREAK" : "LIVE SESSION")
+                                    Text(style.tag)
                                         .font(.system(size: 9, weight: .heavy))
                                         .tracking(0.8)
                                 }
@@ -399,8 +472,9 @@ struct RestTimerLiveActivity: Widget {
         } dynamicIsland: { context in
             let isResting = context.state.endTime > .now && !context.isStale
             let range = timerRange(for: context.state)
-            let accent = isResting ? WidgetPalette.coral : WidgetPalette.emerald
-            let badgeIcon = isResting ? "timer" : "figure.strengthtraining.traditional"
+            let style = activityStyle(isResting: isResting, workoutName: context.attributes.workoutName, exerciseName: context.state.exerciseName)
+            let accent = style.accent
+            let badgeIcon = style.icon
 
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {

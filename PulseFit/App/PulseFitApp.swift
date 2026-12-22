@@ -162,7 +162,7 @@ struct LockView: View {
 }
 
 enum AppTab: Hashable { case home, workouts, profile, insights, coach, settings, search, dashboard
-    var isTab: Bool { [.dashboard, .home, .workouts, .profile, .search].contains(self) }
+    var isTab: Bool { [.dashboard, .home, .workouts, .profile, .settings, .search].contains(self) }
 }
 
 extension AppTab: Identifiable {
@@ -194,6 +194,7 @@ struct MainTabs: View {
             Tab("Home", systemImage: "house", value: AppTab.home) { FeedView().modifier(ResumeBar()) }
             Tab("Workout", systemImage: "dumbbell", value: AppTab.workouts) { WorkoutsView().modifier(ResumeBar()) }
             Tab("Profile", systemImage: "person", value: AppTab.profile) { ProfileView().modifier(ResumeBar()) }
+            Tab("Settings", systemImage: "gearshape", value: AppTab.settings) { SettingsView(embedded: true) }
             Tab("Search", systemImage: "magnifyingglass", value: AppTab.search, role: .search) { GlobalSearchView() }
         }
         .tabBarMinimizeBehavior(.never)

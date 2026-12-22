@@ -261,55 +261,98 @@ struct SectionHeading: View {
     }
 }
 
-// MARK: - Animated Progress Ring
+// MARK: - Gradient Text Helper
+
+extension View {
+    /// Applies a crisp multi-color linear gradient fill to text or symbols.
+    func gradientForeground(_ colors: [Color]) -> some View {
+        foregroundStyle(
+            LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
+        )
+    }
+}
+
+// MARK: - Multi-Layer Animated Gradient Ring
 
 struct AnimatedRing: View {
     let progress: Double
     let color: Color
     var secondaryColor: Color?
+    var tertiaryColor: Color?
     var lineWidth: CGFloat = 10
     var symbol: String?
     @ScaledMetric(relativeTo: .body) private var scaledSize: CGFloat = 86
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var shownProgress = 0.0
     @State private var celebrate = false
+    @State private var shimmer = false
 
     private var ringSize: CGFloat { min(scaledSize, 112) }
     private var clamped: Double { min(max(progress, 0), 1) }
 
     var body: some View {
-        let endColor = secondaryColor ?? color
+        let midColor = secondaryColor ?? color.opacity(0.85)
+        let endColor = tertiaryColor ?? midColor
+        let stops: [Color] = [color, midColor, endColor, midColor, color]
+        let ringGradient = AngularGradient(
+            colors: stops,
+            center: .center,
+            startAngle: .degrees(-90),
+            endAngle: .degrees(270)
+        )
+
         ZStack {
+            // Layer 1: Subtle outer ambient track
             Circle()
-                .stroke(color.opacity(0.18), lineWidth: lineWidth)
+                .stroke(color.opacity(0.10), lineWidth: lineWidth + 4)
+
+            // Layer 2: Crisp base track
+            Circle()
+                .stroke(color.opacity(0.20), lineWidth: lineWidth)
+
+            // Layer 3: Soft blurred glow behind active arc
+            Circle()
+                .trim(from: 0, to: shownProgress)
+                .stroke(ringGradient, style: StrokeStyle(lineWidth: lineWidth + 2, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+                .blur(radius: 5)
+                .opacity(shownProgress > 0.02 ? (shimmer ? 0.55 : 0.35) : 0)
+
+            // Layer 4: Primary multi-color gradient arc
+            Circle()
+                .trim(from: 0, to: shownProgress)
+                .stroke(ringGradient, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+
+            // Layer 5: Specular thin inner highlight for depth
             Circle()
                 .trim(from: 0, to: shownProgress)
                 .stroke(
-                    AngularGradient(
-                        colors: [color, endColor, color],
-                        center: .center,
-                        startAngle: .degrees(-90),
-                        endAngle: .degrees(270)
+                    LinearGradient(
+                        colors: [.white.opacity(0.42), .clear, .white.opacity(0.22)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
                     ),
-                    style: StrokeStyle(lineWidth: lineWidth, lineCap: .round)
+                    style: StrokeStyle(lineWidth: max(1.5, lineWidth * 0.22), lineCap: .round)
                 )
                 .rotationEffect(.degrees(-90))
+
             VStack(spacing: 2) {
                 if symbol != nil, clamped >= 1 {
                     Image(systemName: "checkmark")
                         .font(.symbol)
-                        .foregroundStyle(color)
+                        .gradientForeground([color, endColor])
                         .symbolEffect(.bounce, value: celebrate)
                         .accessibilityHidden(true)
                 } else if let symbol {
                     Image(systemName: symbol)
                         .font(.metricCaption)
-                        .foregroundStyle(color)
+                        .gradientForeground([color, endColor])
                         .accessibilityHidden(true)
                 }
                 Text(clamped, format: .percent.precision(.fractionLength(0)))
                     .font(.ringNumber)
-                    .foregroundStyle(Color.ink)
+                    .gradientForeground(clamped > 0 ? [Color.ink, midColor] : [Color.ink, Color.inkSecondary])
                     .contentTransition(.numericText())
             }
             .dynamicTypeSize(...DynamicTypeSize.accessibility1)
@@ -320,8 +363,11 @@ struct AnimatedRing: View {
             if reduceMotion {
                 shownProgress = clamped
             } else {
-                withAnimation(.spring(duration: 0.85, bounce: 0.25)) {
+                withAnimation(.spring(duration: 0.9, bounce: 0.25)) {
                     shownProgress = clamped
+                }
+                withAnimation(.easeInOut(duration: 2.6).repeatForever(autoreverses: true)) {
+                    shimmer = true
                 }
             }
         }
@@ -339,6 +385,97 @@ struct AnimatedRing: View {
                         withAnimation(.spring(duration: 0.35, bounce: 0.3)) { celebrate = false }
                     }
                 }
+            }
+        }
+    }
+}
+
+// MARK: - Interactive Circular Dial Slider
+
+struct CircularGoalDial: View {
+    @Binding var value: Double
+    let range: ClosedRange<Double>
+    let step: Double
+    let title: String
+    let unit: String
+    var colors: [Color] = [Color(hex: 0x34D399), Color(hex: 0x38BDF8), Color(hex: 0x818CF8)]
+    var size: CGFloat = 176
+
+    private var fraction: Double {
+        let span = max(range.upperBound - range.lowerBound, 1)
+        return min(max((value - range.lowerBound) / span, 0), 1)
+    }
+
+    var body: some View {
+        let radius = size * 0.42
+        let angle = fraction * 2 * .pi - (.pi / 2)
+        let knobX = cos(angle) * radius
+        let knobY = sin(angle) * radius
+
+        ZStack {
+            Circle()
+                .stroke(Color.cardBorder.opacity(0.45), lineWidth: 14)
+
+            Circle()
+                .trim(from: 0, to: fraction)
+                .stroke(
+                    AngularGradient(
+                        colors: colors + [colors.first ?? .brand],
+                        center: .center,
+                        startAngle: .degrees(-90),
+                        endAngle: .degrees(270)
+                    ),
+                    style: StrokeStyle(lineWidth: 14, lineCap: .round)
+                )
+                .rotationEffect(.degrees(-90))
+                .animation(.smooth(duration: 0.15), value: fraction)
+
+            Circle()
+                .fill(.white)
+                .frame(width: 22, height: 22)
+                .shadow(color: (colors.first ?? .brand).opacity(0.55), radius: 6, y: 2)
+                .overlay(Circle().stroke(colors.first ?? .brand, lineWidth: 3))
+                .offset(x: knobX, y: knobY)
+
+            VStack(spacing: 2) {
+                Text(title.uppercased())
+                    .font(.system(size: 10, weight: .bold))
+                    .tracking(0.8)
+                    .foregroundStyle(Color.inkSecondary)
+                Text("\(Int(value.rounded()))")
+                    .font(.system(size: 30, weight: .bold, design: .rounded).monospacedDigit())
+                    .gradientForeground(colors)
+                    .contentTransition(.numericText())
+                Text(unit)
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(Color.inkSecondary)
+            }
+        }
+        .frame(width: size, height: size)
+        .contentShape(.circle)
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { gesture in
+                    let center = CGPoint(x: size / 2, y: size / 2)
+                    let dx = gesture.location.x - center.x
+                    let dy = gesture.location.y - center.y
+                    var theta = atan2(dy, dx) + (.pi / 2)
+                    if theta < 0 { theta += 2 * .pi }
+                    let pct = min(max(theta / (2 * .pi), 0), 1)
+                    let raw = range.lowerBound + pct * (range.upperBound - range.lowerBound)
+                    let snapped = (raw / step).rounded() * step
+                    value = min(max(snapped, range.lowerBound), range.upperBound)
+                }
+        )
+        .sensoryFeedback(.selection, trigger: value)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityValue("\(Int(value.rounded())) \(unit)")
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: value = min(value + step, range.upperBound)
+            case .decrement: value = max(value - step, range.lowerBound)
+            @unknown default: break
             }
         }
     }

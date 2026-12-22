@@ -56,20 +56,52 @@ struct StepsCard: View {
         let synced = days.first { Calendar.current.isDateInToday($0.date) }?.steps ?? 0
         let steps = max(Double(motion.steps ?? 0), synced)
         let goal = max(profiles.first?.stepGoal ?? 8000, 1)
-        VStack(alignment: .leading, spacing: 8) {
-            Label("Steps today", systemImage: "figure.walk").font(.subheadline).foregroundStyle(Color.inkSecondary)
-            HStack(alignment: .firstTextBaseline) {
-                Text(Int(steps).formatted()).font(.heroNumber)
-                Text("/ \(Int(goal).formatted())").foregroundStyle(Color.inkSecondary)
+        let progress = min(steps / goal, 1)
+        let estKm = steps * 0.00076
+        let estKcal = steps * 0.04
+
+        HStack(spacing: 16) {
+            AnimatedRing(
+                progress: progress,
+                color: Color(hex: 0x34D399),
+                secondaryColor: Color(hex: 0x38BDF8),
+                tertiaryColor: Color(hex: 0x818CF8),
+                lineWidth: 10,
+                symbol: "figure.walk"
+            )
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("STEPS TODAY")
+                    .font(.system(size: 10, weight: .bold))
+                    .tracking(0.9)
+                    .foregroundStyle(Color.inkSecondary)
+
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(Int(steps).formatted())
+                        .font(.system(size: 28, weight: .bold, design: .rounded).monospacedDigit())
+                        .gradientForeground([Color(hex: 0x34D399), Color(hex: 0x38BDF8)])
+                        .contentTransition(.numericText())
+                    Text("/ \(Int(goal).formatted())")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(Color.inkSecondary)
+                }
+
+                HStack(spacing: 12) {
+                    Label(String(format: "%.1f km", estKm), systemImage: "point.topleft.down.curvedto.point.bottomright.up")
+                    Label("\(Int(estKcal)) kcal", systemImage: "flame.fill")
+                }
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(Color.inkSecondary)
+
+                if motion.denied {
+                    Text("Allow Motion & Fitness in iOS Settings.")
+                        .font(.caption2)
+                        .foregroundStyle(Color.warning)
+                }
             }
-            ProgressView(value: min(steps / goal, 1))
-            if !motion.enabled {
-                Button("Allow Step Tracking") { motion.start() }.buttonStyle(.borderedProminent)
-            } else if motion.denied {
-                Text("Allow Motion & Fitness for PulseFit in iOS Settings.").font(.footnote).foregroundStyle(Color.inkSecondary)
-            }
+            Spacer(minLength: 0)
         }
-        .colorfulCard()
+        .colorfulCard(.mint, cornerRadius: 22, padding: 16)
         .onAppear { if motion.enabled { motion.start() } }
     }
 }

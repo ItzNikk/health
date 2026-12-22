@@ -103,19 +103,42 @@ enum HevyImporter {
         var seenExternalIDs = existingIDs
         var skippedCount = 0
 
-        // Split multi-workout text files by divider lines ("---" or "===").
+        // Split multi-workout text files by divider lines ("---" / "===") OR whenever a new
+        // title + date header appears after sets have already been recorded.
         var blocks: [[String]] = []
         var currentBlock: [String] = []
-        for rawLine in lines {
-            let t = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanedLines = lines.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter {
+            !$0.lowercased().hasPrefix("logged with hevy")
+                && !$0.lowercased().hasPrefix("shared with hevy")
+                && !$0.lowercased().hasPrefix("https://hevy.com")
+        }
+
+        var lineIndex = 0
+        while lineIndex < cleanedLines.count {
+            let t = cleanedLines[lineIndex]
             if t.hasPrefix("---") || t.hasPrefix("===") {
                 if !currentBlock.isEmpty {
                     blocks.append(currentBlock)
                     currentBlock = []
                 }
-            } else if !t.lowercased().hasPrefix("logged with hevy") && !t.lowercased().hasPrefix("shared with hevy") && !t.lowercased().hasPrefix("https://hevy.com") {
+                lineIndex += 1
+                continue
+            }
+
+            // Detect start of a new workout block: non-empty title followed immediately by a date line.
+            if !t.isEmpty,
+               !currentBlock.isEmpty,
+               parseTextSet(t) == nil,
+               let nextNonEmpty = cleanedLines[(lineIndex + 1)...].first(where: { !$0.isEmpty }),
+               parseFlexibleDate(nextNonEmpty) != nil {
+                blocks.append(currentBlock)
+                currentBlock = []
+            }
+
+            if !t.isEmpty {
                 currentBlock.append(t)
             }
+            lineIndex += 1
         }
         if !currentBlock.isEmpty {
             blocks.append(currentBlock)
@@ -200,7 +223,9 @@ enum HevyImporter {
             let isoFormatter = ISO8601DateFormatter()
             isoFormatter.formatOptions = [.withInternetDateTime]
             let isoStart = isoFormatter.string(from: workoutDate)
-            let externalID = "hevy-txt:\(isoStart)|\(workoutTitle)|\(exercises.count)|\(exercises.reduce(0) { $0 + $1.sets.count })"
+            let exerciseSig = exercises.prefix(3).map(\.name).joined(separator: ",")
+            let totalSets = exercises.reduce(0) { $0 + $1.sets.count }
+            let externalID = "hevy-txt:\(isoStart)|\(workoutTitle)|\(exerciseSig)|\(totalSets)"
 
             if seenExternalIDs.contains(externalID) {
                 skippedCount += 1
@@ -299,6 +324,13 @@ enum HevyImporter {
             if let date = formatter.date(from: cleaned) {
                 return date
             }
+        }
+        // Fallback: Apple's smart date detector handles locale-specific & relative formats.
+        if let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.date.rawValue),
+           let match = detector.firstMatch(in: cleaned, range: NSRange(cleaned.startIndex..., in: cleaned)),
+           let detected = match.date,
+           cleaned.count <= 48 {
+            return detected
         }
         return nil
     }
