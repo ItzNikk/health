@@ -18,22 +18,14 @@ enum ChartRange: String, CaseIterable, Identifiable {
     }
 }
 
-/// Line chart with drag-to-inspect. Shared by weight, measurements and insights.
+/// Interactive line/area or bar chart with drag-to-inspect callout pill.
 struct TrendChart: View {
     let points: [Point]
     var average: [Point] = []
     var goal: Double = 0
     var bars = false
-    var color: Color = Theme.green
+    var color: Color = .success
     @State private var selected: Date?
-
-    init(points: [Point], average: [Point] = [], goal: Double = 0, bars: Bool = false, color: Color = Theme.green) {
-        self.points = points
-        self.average = average
-        self.goal = goal
-        self.bars = bars
-        self.color = color
-    }
 
     private var picked: Point? {
         guard let selected else { return nil }
@@ -42,14 +34,32 @@ struct TrendChart: View {
 
     var body: some View {
         if points.isEmpty {
-            ContentUnavailableView("No data in this range", systemImage: "chart.xyaxis.line").frame(height: 180)
+            ContentUnavailableView("No Data in Range", systemImage: "chart.xyaxis.line", description: Text("Try a wider range or log a new entry."))
+                .frame(minHeight: 180)
         } else {
-            VStack(alignment: .leading) {
-                Text(picked.map { "\($0.date.formatted(date: .abbreviated, time: .omitted)): \($0.value.clean)" } ?? "Drag to inspect")
-                    .font(.caption.monospacedDigit()).foregroundStyle(Theme.secondary)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    if let picked {
+                        StatusPill(
+                            text: "\(picked.date.formatted(date: .abbreviated, time: .omitted)): \(picked.value.clean)",
+                            symbol: "scope",
+                            color: color
+                        )
+                        .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                    } else {
+                        Label("Drag chart to inspect", systemImage: "hand.draw")
+                            .font(.note)
+                            .foregroundStyle(Color.inkSecondary)
+                    }
+                    Spacer()
+                }
+                .animation(.smooth(duration: 0.18), value: picked?.date)
+
                 chart
-                    .chartPlotStyle { $0.background(color.opacity(0.08).gradient).clipShape(.rect(cornerRadius: 12)) }
-                    .animation(.smooth, value: points.map(\.value))
+                    .chartPlotStyle {
+                        $0.background(color.opacity(0.08).gradient)
+                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }
             }
         }
     }
@@ -60,29 +70,40 @@ struct TrendChart: View {
                 if bars {
                     BarMark(x: .value("Date", point.date, unit: .day), y: .value("Value", point.value))
                         .foregroundStyle(color.gradient)
+                        .cornerRadius(6)
                 } else {
+                    if average.isEmpty {
+                        AreaMark(x: .value("Date", point.date), y: .value("Value", point.value))
+                            .foregroundStyle(LinearGradient(colors: [color.opacity(0.28), color.opacity(0.02)], startPoint: .top, endPoint: .bottom))
+                    }
                     LineMark(x: .value("Date", point.date), y: .value("Value", point.value), series: .value("Series", "Readings"))
-                        .foregroundStyle(color.opacity(average.isEmpty ? 1 : 0.4))
+                        .foregroundStyle(color.opacity(average.isEmpty ? 1 : 0.42))
+                        .lineStyle(StrokeStyle(lineWidth: average.isEmpty ? 2.5 : 1.5, lineCap: .round, lineJoin: .round))
                     PointMark(x: .value("Date", point.date), y: .value("Value", point.value))
-                        .foregroundStyle(color).symbolSize(18)
+                        .foregroundStyle(color)
+                        .symbolSize(24)
                 }
             }
             ForEach(average) { point in
                 LineMark(x: .value("Date", point.date), y: .value("Value", point.value), series: .value("Series", "7-day average"))
-                    .foregroundStyle(Theme.warm).lineStyle(StrokeStyle(lineWidth: 3))
+                    .foregroundStyle(CardPalette.sunset.tileColor)
+                    .lineStyle(StrokeStyle(lineWidth: 3, lineCap: .round))
                     .interpolationMethod(.monotone)
             }
             if goal > 0 {
-                RuleMark(y: .value("Goal", goal)).lineStyle(StrokeStyle(lineWidth: 1, dash: [5])).foregroundStyle(Theme.violet)
+                RuleMark(y: .value("Goal", goal))
+                    .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
+                    .foregroundStyle(CardPalette.lavender.tileColor)
             }
             if let picked {
-                RuleMark(x: .value("Selected", picked.date)).foregroundStyle(Theme.secondary.opacity(0.5))
+                RuleMark(x: .value("Selected", picked.date))
+                    .foregroundStyle(Color.inkSecondary.opacity(0.55))
             }
         }
         .chartYScale(domain: .automatic(includesZero: bars))
         .chartXSelection(value: $selected)
         .frame(height: 220)
-        .animation(.smooth, value: points)
+        .animation(.smooth(duration: 0.35), value: points)
     }
 }
 
@@ -109,49 +130,101 @@ struct WeightView: View {
     }
 
     var body: some View {
-        List {
-            Section {
-                Picker("Range", selection: $range) { ForEach(ChartRange.allCases) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented)
-                Picker("Average by", selection: $grouping) { ForEach(["Daily", "Weekly", "Monthly", "Quarterly", "Yearly"], id: \.self) { Text($0) } }
-                TrendChart(points: shown, average: grouping == "Daily" ? Analytics.movingAverage(shown) : [],
-                           goal: units.show(kg: profiles.first?.goalWeightKg ?? 0))
-            }
-            statistics
-            Section("History") {
-                if entries.isEmpty { Text("No entries yet. Tap + to add your first weight.") }
-                ForEach(entries.reversed()) { entry in
-                    VStack(alignment: .leading) {
-                        HStack {
-                            Text(units.weightText(entry.kg)).font(.headline.monospacedDigit())
-                            Spacer()
-                            Text(entry.date.formatted(date: .abbreviated, time: .shortened)).font(.caption)
-                        }
-                        if !entry.note.isEmpty { Text(entry.note).font(.caption).foregroundStyle(.secondary) }
+        ScrollView {
+            LazyVStack(spacing: 16) {
+                VStack(alignment: .leading, spacing: 12) {
+                    Picker("Range", selection: $range) {
+                        ForEach(ChartRange.allCases) { Text($0.rawValue).tag($0) }
                     }
-                    .swipeActions { Button("Delete", role: .destructive) { context.delete(entry) } }
+                    .pickerStyle(.segmented)
+                    Picker("Average by", selection: $grouping) {
+                        ForEach(["Daily", "Weekly", "Monthly", "Quarterly", "Yearly"], id: \.self) { Text($0) }
+                    }
+                    .pickerStyle(.menu)
+                    TrendChart(
+                        points: shown,
+                        average: grouping == "Daily" ? Analytics.movingAverage(shown) : [],
+                        goal: units.show(kg: profiles.first?.goalWeightKg ?? 0),
+                        color: CardPalette.ocean.tileColor
+                    )
                 }
+                .colorfulCard(.ocean)
+
+                if let trend = Analytics.weightTrend(all) {
+                    trendSummary(trend)
+                }
+
+                VStack(alignment: .leading, spacing: 10) {
+                    SectionHeading("History", symbol: "clock.fill", color: CardPalette.indigo.tileColor)
+                    if entries.isEmpty {
+                        ContentUnavailableView("No Weight Entries", systemImage: "scalemass", description: Text("Tap Add to log your first weigh-in."))
+                    } else {
+                        ForEach(entries.reversed()) { entry in
+                            AdaptiveStack(alignment: .leading, spacing: 10) {
+                                IconTile(
+                                    systemImage: entry.note == "Apple Health" ? "heart.fill" : "scalemass.fill",
+                                    color: entry.note == "Apple Health" ? CardPalette.health.tileColor : CardPalette.indigo.tileColor,
+                                    size: 28
+                                )
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(units.weightText(entry.kg)).font(.rowTitle).foregroundStyle(Color.ink)
+                                    Text(entry.date, format: .dateTime.month(.abbreviated).day().hour().minute())
+                                        .font(.note)
+                                        .foregroundStyle(Color.inkSecondary)
+                                    if !entry.note.isEmpty {
+                                        Text(entry.note).font(.note).foregroundStyle(Color.inkSecondary)
+                                    }
+                                }
+                                Spacer(minLength: 4)
+                                Button(role: .destructive) {
+                                    context.delete(entry)
+                                    try? context.save()
+                                } label: {
+                                    Image(systemName: "trash")
+                                        .font(.symbol)
+                                        .frame(width: 44, height: 44)
+                                        .contentShape(.rect)
+                                }
+                                .buttonStyle(.plain)
+                                .foregroundStyle(Color.critical)
+                                .accessibilityLabel("Delete weight entry")
+                            }
+                            if entry.id != entries.first?.id { Divider() }
+                        }
+                    }
+                }
+                .colorfulCard(.neutral)
+            }
+            .padding(16)
+            .frame(maxWidth: 680)
+            .frame(maxWidth: .infinity)
+        }
+        .pulseScreen()
+        .navigationTitle("Weight")
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Add Weight", systemImage: "plus") { adding = true }
             }
         }
-        .screenStyle()
-        .navigationTitle("Weight")
-        .toolbar { Button("Add", systemImage: "plus") { adding = true } }
         .sheet(isPresented: $adding) { LogWeightSheet() }
     }
 
-    @ViewBuilder private var statistics: some View {
-        if let trend = Analytics.weightTrend(all) {
-            Section("Trend") {
-                LabeledContent("7-day average", value: "\(trend.average7.clean) \(units.weight)")
-                LabeledContent("Rate (last 4 weeks)", value: trend.weeklyRate.map { "\($0.formatted(.number.precision(.fractionLength(2)))) \(units.weight)/week" } ?? "Needs a week of data")
-                LabeledContent("Average in range", value: "\(Analytics.average(shown.map(\.value)).clean) \(units.weight)")
-                if let first = shown.first, let last = shown.last {
-                    LabeledContent("Change in range", value: "\((last.value - first.value).clean) \(units.weight)")
-                }
-                LabeledContent("Change vs 30 days ago", value: comparison(days: 30))
-                LabeledContent("Change vs 1 year ago", value: comparison(days: 365))
-                if trend.plateau { Label("Plateau: your weight has been flat for about three weeks.", systemImage: "equal.circle") }
+    private func trendSummary(_ trend: WeightTrend) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionHeading("Trend Summary", symbol: "chart.line.uptrend.xyaxis", color: CardPalette.indigo.accent)
+            LabeledContent("7-day average", value: "\(trend.average7.clean) \(units.weight)")
+            LabeledContent("Rate (last 4 weeks)", value: trend.weeklyRate.map { "\($0.formatted(.number.precision(.fractionLength(2)))) \(units.weight)/wk" } ?? "Needs 7 days")
+            LabeledContent("Average in range", value: "\(Analytics.average(shown.map(\.value)).clean) \(units.weight)")
+            if let first = shown.first, let last = shown.last {
+                LabeledContent("Change in range", value: "\((last.value - first.value).clean) \(units.weight)")
+            }
+            LabeledContent("vs 30 days ago", value: comparison(days: 30))
+            LabeledContent("vs 1 year ago", value: comparison(days: 365))
+            if trend.plateau {
+                StatusPill(text: "Plateau: flat for ~3 weeks", symbol: "equal.circle.fill", color: .warning)
             }
         }
+        .colorfulCard(.indigo)
     }
 
     private func comparison(days: Double) -> String {
@@ -169,31 +242,50 @@ struct LogWeightSheet: View {
     @State private var value = ""
     @State private var note = ""
     @State private var date = Date.now
+    @State private var saved = 0
 
+    private var health: HealthService { .shared }
     private var units: Units { Units(metric: profiles.first?.metric ?? true) }
     private var kg: Double { units.kg(value.number ?? 0) }
 
     var body: some View {
         NavigationStack {
             Form {
-                NumberRow(title: "Weight", text: $value, unit: units.weight)
-                DatePicker("When", selection: $date, in: ...Date.now)
-                TextField("Note (optional)", text: $note)
+                Section {
+                    NumberRow(title: "Weight", text: $value, unit: units.weight)
+                    DatePicker("When", selection: $date, in: ...Date.now)
+                    TextField("Note (optional)", text: $note)
+                } footer: {
+                    Text(health.writes && health.autoWriteWeight
+                         ? "Also writes this weigh-in to Apple Health on this iPhone."
+                         : "Saved privately on this iPhone.")
+                }
             }
-            .navigationTitle("Log weight")
+            .navigationTitle("Log Weight")
+            .closeButton()
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Save", action: save).disabled(kg < 25 || kg > 400) }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save", action: save)
+                        .disabled(kg < 25 || kg > 400)
+                }
             }
+            .sensoryFeedback(.success, trigger: saved)
         }
         .presentationDetents([.medium])
     }
 
     private func save() {
-        context.insert(WeightEntry(date: date, kg: kg, note: note))
+        let entry = WeightEntry(date: date, kg: kg, note: note)
+        context.insert(entry)
         try? context.save()
-        let saved = kg, when = date
-        Task { await HealthService.shared.writeWeight(kg: saved, date: when) }
+        saved += 1
+        let savedKg = kg, when = date
+        Task {
+            if let uuid = await health.writeWeight(kg: savedKg, date: when) {
+                entry.externalID = uuid
+                try? context.save()
+            }
+        }
         GoalEngine.evaluate(context: context)
         dismiss()
     }
@@ -208,37 +300,65 @@ struct LogMeasurementSheet: View {
     @State private var value = ""
     @State private var note = ""
     @State private var date = Date.now
+    @State private var saved = 0
 
+    private var health: HealthService { .shared }
     private var units: Units { Units(metric: profiles.first?.metric ?? true) }
     private var name: String { type == "Custom" ? custom.trimmingCharacters(in: .whitespaces) : type }
+    private var writesToHealth: Bool {
+        health.writes && health.autoWriteMeasurements && (name == "Body fat" || name == "Height" || name == "Muscle mass")
+    }
 
     var body: some View {
         NavigationStack {
             Form {
-                Picker("Measurement", selection: $type) { ForEach(Catalog.measurements + ["Custom"], id: \.self) { Text($0) } }
-                if type == "Custom" { TextField("Name (stored as a length)", text: $custom) }
-                NumberRow(title: "Value", text: $value, unit: units.unit(for: type))
-                DatePicker("When", selection: $date, in: ...Date.now)
-                TextField("Note (optional)", text: $note)
-            }
-            .navigationTitle("Add measurement")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        context.insert(MeasurementEntry(date: date, type: name, value: units.store(value.number ?? 0, type: type), note: note))
-                        try? context.save()
-                        dismiss()
+                Section {
+                    Picker("Measurement", selection: $type) {
+                        ForEach(Catalog.measurements + ["Custom"], id: \.self) { Text($0) }
                     }
-                    .disabled(name.isEmpty || (value.number ?? 0) <= 0)
+                    if type == "Custom" { TextField("Name (stored as length)", text: $custom) }
+                    NumberRow(title: "Value", text: $value, unit: units.unit(for: type))
+                    DatePicker("When", selection: $date, in: ...Date.now)
+                    TextField("Note (optional)", text: $note)
+                } footer: {
+                    Text(writesToHealth
+                         ? "Also writes \(name.lowercased()) to Apple Health on this iPhone."
+                         : "Saved privately on this iPhone.")
                 }
             }
+            .navigationTitle("Add Measurement")
+            .closeButton()
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save", action: save)
+                        .disabled(name.isEmpty || (value.number ?? 0) <= 0)
+                }
+            }
+            .sensoryFeedback(.success, trigger: saved)
         }
+        .presentationDetents([.medium, .large])
+    }
+
+    private func save() {
+        let stored = units.store(value.number ?? 0, type: type)
+        let entry = MeasurementEntry(date: date, type: name, value: stored, note: note)
+        context.insert(entry)
+        try? context.save()
+        saved += 1
+        let kind = name, when = date
+        Task {
+            if let uuid = await health.writeMeasurement(type: kind, value: stored, date: when) {
+                entry.externalID = uuid
+                try? context.save()
+            }
+        }
+        dismiss()
     }
 }
 
 struct MeasurementsView: View {
     @Environment(\.modelContext) private var context
+    @Namespace private var photoZoom
     @Query private var profiles: [Profile]
     @Query(sort: \MeasurementEntry.date) private var entries: [MeasurementEntry]
     @Query(sort: \ProgressPhoto.date, order: .reverse) private var photos: [ProgressPhoto]
@@ -251,29 +371,100 @@ struct MeasurementsView: View {
     private var selected: [MeasurementEntry] { entries.filter { $0.type == type } }
 
     var body: some View {
-        List {
-            Section {
-                Picker("Show", selection: $type) { ForEach(types, id: \.self) { Text($0) } }
-                TrendChart(points: selected.map { Point(date: $0.date, value: units.show($0.value, type: type)) }, color: Theme.violet)
-                if let first = selected.first, let last = selected.last, selected.count > 1 {
-                    LabeledContent("Change since first", value: "\(units.show(last.value - first.value, type: type).clean) \(units.unit(for: type))")
+        ScrollView {
+            LazyVStack(spacing: 16) {
+                VStack(alignment: .leading, spacing: 12) {
+                    Picker("Show", selection: $type) { ForEach(types, id: \.self) { Text($0) } }
+                        .pickerStyle(.menu)
+                    TrendChart(points: selected.map { Point(date: $0.date, value: units.show($0.value, type: type)) }, color: CardPalette.berry.tileColor)
+                    if let first = selected.first, let last = selected.last, selected.count > 1 {
+                        let diff = units.show(last.value - first.value, type: type)
+                        StatusPill(
+                            text: "Change: \(diff >= 0 ? "+" : "")\(diff.clean) \(units.unit(for: type))",
+                            symbol: diff <= 0 ? "arrow.down.right" : "arrow.up.right",
+                            color: CardPalette.berry.accent
+                        )
+                    }
                 }
-            }
-            Section("History") {
-                ForEach(selected.reversed()) { entry in
-                    LabeledContent(entry.date.formatted(date: .abbreviated, time: .omitted),
-                                   value: "\(units.show(entry.value, type: type).clean) \(units.unit(for: type))")
-                        .swipeActions { Button("Delete", role: .destructive) { context.delete(entry) } }
+                .colorfulCard(.berry)
+
+                VStack(alignment: .leading, spacing: 10) {
+                    SectionHeading("History", symbol: "ruler.fill", color: CardPalette.lavender.tileColor)
+                    if selected.isEmpty {
+                        Text("Tap Add to record your first \(type.lowercased()) reading.")
+                            .font(.cardDetail)
+                            .foregroundStyle(Color.inkSecondary)
+                    } else {
+                        ForEach(selected.reversed()) { entry in
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("\(units.show(entry.value, type: type).clean) \(units.unit(for: type))")
+                                        .font(.rowTitle)
+                                    Text(entry.date, format: .dateTime.month(.abbreviated).day().year())
+                                        .font(.note)
+                                        .foregroundStyle(Color.inkSecondary)
+                                }
+                                Spacer()
+                                if entry.note == "Apple Health" {
+                                    StatusPill(text: "Health", symbol: "heart.fill", color: .healthAccent)
+                                }
+                                Button(role: .destructive) {
+                                    context.delete(entry)
+                                    try? context.save()
+                                } label: {
+                                    Image(systemName: "trash").frame(width: 44, height: 44).contentShape(.rect)
+                                }
+                                .buttonStyle(.plain)
+                                .foregroundStyle(Color.critical)
+                                .accessibilityLabel("Delete measurement")
+                            }
+                            if entry.id != selected.first?.id { Divider() }
+                        }
+                    }
                 }
+                .colorfulCard(.neutral)
+
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        SectionHeading("Progress Photos", symbol: "photo.on.rectangle.angled", color: CardPalette.solar.tileColor)
+                        PhotosPicker(selection: $picked, matching: .images) {
+                            Label("Add", systemImage: "plus")
+                                .font(.cardTitle)
+                        }
+                        .buttonStyle(.glassProminent)
+                    }
+                    if photos.isEmpty {
+                        Text("Photos stay privately inside PulseFit on this iPhone.")
+                            .font(.note)
+                            .foregroundStyle(Color.inkSecondary)
+                    } else {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 12)], spacing: 12) {
+                            ForEach(photos) { photo in
+                                NavigationLink {
+                                    PhotoDetailView(photo: photo)
+                                        .navigationTransition(.zoom(sourceID: photo.id, in: photoZoom))
+                                } label: {
+                                    PhotoThumbnail(photo: photo)
+                                        .matchedTransitionSource(id: photo.id, in: photoZoom)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                }
+                .colorfulCard(.solar)
             }
-            Section("Progress photos") {
-                PhotosPicker("Add photo", selection: $picked, matching: .images)
-                ForEach(photos) { photo in PhotoRow(photo: photo) }
+            .padding(16)
+            .frame(maxWidth: 680)
+            .frame(maxWidth: .infinity)
+        }
+        .pulseScreen()
+        .navigationTitle("Measurements")
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Add Measurement", systemImage: "plus") { adding = true }
             }
         }
-        .screenStyle()
-        .navigationTitle("Measurements")
-        .toolbar { Button("Add", systemImage: "plus") { adding = true } }
         .sheet(isPresented: $adding) { LogMeasurementSheet() }
         .onChange(of: picked) { _, item in
             Task {
@@ -287,26 +478,87 @@ struct MeasurementsView: View {
     }
 }
 
-struct PhotoRow: View {
-    @Environment(\.modelContext) private var context
+struct PhotoThumbnail: View {
     let photo: ProgressPhoto
     @State private var image: UIImage?
 
     var body: some View {
-        VStack(alignment: .leading) {
+        VStack(alignment: .leading, spacing: 6) {
             if let image {
-                Image(uiImage: image).resizable().scaledToFit().frame(maxHeight: 280).clipShape(.rect(cornerRadius: 16))
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(height: 170)
+                    .frame(maxWidth: .infinity)
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                     .accessibilityLabel("Progress photo")
-                HStack {
-                    Text(photo.date.formatted(date: .abbreviated, time: .omitted))
-                    Spacer()
-                    ShareLink("Export", item: Image(uiImage: image), preview: SharePreview("Progress photo", image: Image(uiImage: image)))
+            } else {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(Color.elevatedSurface)
+                    .frame(height: 170)
+                    .overlay(ProgressView())
+            }
+            Text(photo.date, format: .dateTime.month(.abbreviated).day().year())
+                .font(.note)
+                .foregroundStyle(Color.inkSecondary)
+        }
+        .task(id: photo.id) {
+            image = await UIImage(data: photo.data)?.byPreparingThumbnail(ofSize: CGSize(width: 600, height: 800))
+        }
+    }
+}
+
+struct PhotoDetailView: View {
+    @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
+    let photo: ProgressPhoto
+    @State private var image: UIImage?
+    @State private var confirmDelete = false
+
+    var body: some View {
+        VStack(spacing: 16) {
+            if let image {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFit()
+                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .padding()
+                Spacer()
+                GlassEffectContainer(spacing: 12) {
+                    HStack(spacing: 12) {
+                        ShareLink(item: Image(uiImage: image), preview: SharePreview("Progress photo", image: Image(uiImage: image))) {
+                            Label("Export Photo", systemImage: "square.and.arrow.up")
+                                .frame(minHeight: 44)
+                        }
+                        .buttonStyle(.glassProminent)
+                        Button(role: .destructive) {
+                            confirmDelete = true
+                        } label: {
+                            Label("Delete", systemImage: "trash")
+                                .frame(minHeight: 44)
+                        }
+                        .buttonStyle(.glass)
+                    }
                 }
+                .padding(.bottom, 24)
             } else {
                 ProgressView()
             }
         }
-        .task { image = await UIImage(data: photo.data)?.byPreparingThumbnail(ofSize: CGSize(width: 900, height: 1200)) }
-        .swipeActions { Button("Delete", role: .destructive) { context.delete(photo) } }
+        .pulseScreen()
+        .navigationTitle(photo.date.formatted(date: .abbreviated, time: .omitted))
+        .navigationBarTitleDisplayMode(.inline)
+        .confirmationDialog("Delete this progress photo?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Delete Photo", role: .destructive) {
+                context.delete(photo)
+                try? context.save()
+                dismiss()
+            }
+        } message: {
+            Text("This removes the photo from PulseFit on this iPhone.")
+        }
+        .task(id: photo.id) {
+            image = await UIImage(data: photo.data)?.byPreparingThumbnail(ofSize: CGSize(width: 1400, height: 1800))
+        }
     }
 }

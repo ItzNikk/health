@@ -79,3 +79,55 @@ final class DataTests: XCTestCase {
         XCTAssertThrowsError(try Backup.decode(Data("{}".utf8)))
     }
 }
+
+final class DesignAndHealthTests: XCTestCase {
+    func testTimeMoodCoversAllHours() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let dateForHour = { (hour: Int) in
+            calendar.date(from: DateComponents(year: 2026, month: 6, day: 15, hour: hour))!
+        }
+        XCTAssertEqual(TimeMood.current(for: dateForHour(6), calendar: calendar), .dawn)
+        XCTAssertEqual(TimeMood.current(for: dateForHour(9), calendar: calendar), .morning)
+        XCTAssertEqual(TimeMood.current(for: dateForHour(13), calendar: calendar), .midday)
+        XCTAssertEqual(TimeMood.current(for: dateForHour(17), calendar: calendar), .golden)
+        XCTAssertEqual(TimeMood.current(for: dateForHour(20), calendar: calendar), .evening)
+        XCTAssertEqual(TimeMood.current(for: dateForHour(23), calendar: calendar), .night)
+    }
+
+    func testGreetingEngineCyclesAndContextualizes() {
+        let first = GreetingEngine.build(name: "Nikk", streak: 5, cycleOffset: 0)
+        let second = GreetingEngine.build(name: "Nikk", streak: 5, cycleOffset: 1)
+        XCTAssertNotEqual(first.tag, second.tag)
+        XCTAssertTrue(first.subtitle.contains("5-day streak"))
+
+        let stepsHit = GreetingEngine.build(name: "Nikk", steps: 10000, stepGoal: 8000)
+        XCTAssertTrue(stepsHit.subtitle.contains("step goal"))
+
+        let fallback = GreetingEngine.build(name: "  ")
+        XCTAssertTrue(fallback.headline.contains("Friend"))
+    }
+
+    func testHealthReadWriteSetsAndWorkoutKind() {
+        XCTAssertTrue(HealthCategory.readTypes.count >= HealthCategory.allCases.count)
+        XCTAssertTrue(HealthCategory.writeTypes.count >= HealthCategory.writableCases.count)
+        XCTAssertEqual(HealthService.workoutKind(for: .running), "Running")
+        XCTAssertEqual(HealthService.workoutKind(for: .cycling), "Cycling")
+        XCTAssertEqual(HealthService.workoutKind(for: .traditionalStrengthTraining), "Strength")
+        XCTAssertEqual(HealthService.workoutKind(for: .yoga), "Cardio")
+    }
+
+    func testHealthExtrasCacheRoundTrip() throws {
+        var cache = HealthExtrasCache()
+        let key = HealthExtrasCache.dayKey(.now)
+        cache.days[key] = HealthExtraDay(flights: 8, standMinutes: 45, hrvMs: 62, waterMl: 1750, dietaryKcal: 1950, proteinG: 130, carbsG: 200, fatG: 65)
+        cache.importedWaterUUIDs.insert("abc-123")
+        cache.events.append(HealthActivityEvent(direction: .write, message: "Saved +250 ml water"))
+        let encoded = try JSONEncoder().encode(cache)
+        let decoded = try JSONDecoder().decode(HealthExtrasCache.self, from: encoded)
+        XCTAssertEqual(decoded.days[key]?.waterMl, 1750)
+        XCTAssertEqual(decoded.days[key]?.hrvMs, 62)
+        XCTAssertTrue(decoded.importedWaterUUIDs.contains("abc-123"))
+        XCTAssertEqual(decoded.events.first?.direction, .write)
+    }
+}

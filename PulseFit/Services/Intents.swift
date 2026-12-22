@@ -1,7 +1,7 @@
 import AppIntents
 import SwiftData
 
-/// Siri, Shortcuts, Spotlight and Action button. No Siri entitlement is needed.
+/// Siri, Shortcuts, Spotlight, and Action button. No Siri entitlement is needed.
 struct LogWeightIntent: AppIntent {
     static let title: LocalizedStringResource = "Log weight"
     static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
@@ -12,9 +12,17 @@ struct LogWeightIntent: AppIntent {
         let context = try Store.shared.get().mainContext
         let units = Units(metric: context.profile().metric)
         let kg = units.kg(weight)
-        guard kg > 25, kg < 400 else { return .result(dialog: "That weight looks out of range, so I didn't save it.") }
-        context.insert(WeightEntry(kg: kg, note: "Siri"))
+        guard kg > 25, kg < 400 else {
+            return .result(dialog: "That weight looks out of range, so I didn't save it.")
+        }
+        let entry = WeightEntry(kg: kg, note: "Siri")
+        context.insert(entry)
         try context.save()
+        if let uuid = await HealthService.shared.writeWeight(kg: kg, date: entry.date) {
+            entry.externalID = uuid
+            try? context.save()
+            return .result(dialog: "Saved \(weight.clean) \(units.weight) and synced to Apple Health.")
+        }
         return .result(dialog: "Saved \(weight.clean) \(units.weight).")
     }
 }
@@ -25,10 +33,14 @@ struct LogWaterIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        guard millilitres > 0, millilitres <= 3000 else { return .result(dialog: "Choose between 1 and 3000 millilitres.") }
+        guard millilitres > 0, millilitres <= 3000 else {
+            return .result(dialog: "Choose between 1 and 3000 millilitres.")
+        }
         let context = try Store.shared.get().mainContext
-        context.insert(WaterEntry(ml: Double(millilitres)))
+        let entry = WaterEntry(ml: Double(millilitres))
+        context.insert(entry)
         try context.save()
+        await HealthService.shared.writeWater(ml: Double(millilitres), date: entry.date)
         return .result(dialog: "Added \(millilitres) millilitres of water.")
     }
 }

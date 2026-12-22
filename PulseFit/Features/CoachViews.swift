@@ -3,37 +3,136 @@ import SwiftData
 
 struct CoachView: View {
     @Environment(\.modelContext) private var context
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Query(sort: \ChatThread.created, order: .reverse) private var threads: [ChatThread]
     @State private var path: [UUID] = []
     @State private var settings = false
+    @State private var sparklePulse = false
 
     var body: some View {
         NavigationStack(path: $path) {
-            List {
-                Section {
-                    Button("New conversation", systemImage: "plus.bubble") { start() }.font(.headline)
-                }
-                Section("History") {
-                    if threads.isEmpty { Text("Ask about your progress, plan a routine or review your week.") }
-                    ForEach(threads) { thread in
-                        NavigationLink(value: thread.id) {
-                            VStack(alignment: .leading) {
-                                Text(thread.title).lineLimit(1)
-                                Text(thread.created.formatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(.secondary)
+            ScrollView {
+                LazyVStack(spacing: 16) {
+                    heroCard
+                        .staggeredAppear(index: 0)
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        SectionHeading("Conversations", symbol: "bubble.left.and.bubble.right.fill", color: CardPalette.lavender.tileColor)
+                        if threads.isEmpty {
+                            ContentUnavailableView(
+                                "No Chats Yet",
+                                systemImage: "sparkles",
+                                description: Text("Start a conversation to review your trends, build routines, or analyze recovery.")
+                            )
+                        } else {
+                            ForEach(threads) { thread in
+                                HStack(spacing: 10) {
+                                    NavigationLink(value: thread.id) {
+                                        HStack(spacing: 12) {
+                                            IconTile(systemImage: "sparkles", color: CardPalette.lavender.tileColor, size: 32)
+                                            VStack(alignment: .leading, spacing: 2) {
+                                                Text(thread.title)
+                                                    .font(.rowTitle)
+                                                    .foregroundStyle(Color.ink)
+                                                    .lineLimit(1)
+                                                Text(thread.created, format: .dateTime.month(.abbreviated).day().year())
+                                                    .font(.note)
+                                                    .foregroundStyle(Color.inkSecondary)
+                                            }
+                                            Spacer(minLength: 4)
+                                            Image(systemName: "chevron.right")
+                                                .font(.caption.weight(.semibold))
+                                                .foregroundStyle(Color.inkSecondary)
+                                                .accessibilityHidden(true)
+                                        }
+                                        .frame(minHeight: 48)
+                                        .contentShape(.rect)
+                                    }
+                                    .buttonStyle(.plain)
+
+                                    Button(role: .destructive) {
+                                        delete(thread)
+                                    } label: {
+                                        Image(systemName: "trash").frame(width: 44, height: 44).contentShape(.rect)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .foregroundStyle(Color.critical)
+                                    .accessibilityLabel("Delete conversation")
+                                }
+                                if thread.id != threads.last?.id { Divider() }
                             }
                         }
-                        .swipeActions { Button("Delete", role: .destructive) { delete(thread) } }
                     }
+                    .colorfulCard(.neutral)
+                    .staggeredAppear(index: 1)
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .padding(.bottom, 28)
+                .frame(maxWidth: 680)
+                .frame(maxWidth: .infinity)
+            }
+            .pulseScreen()
+            .navigationTitle("AI Coach")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Coach Settings", systemImage: "gearshape") { settings = true }
                 }
             }
-            .screenStyle()
-            .navigationTitle("AI Coach")
-            .toolbar { Button("Coach settings", systemImage: "gearshape") { settings = true } }
             .sheet(isPresented: $settings) { CoachSettingsView() }
             .navigationDestination(for: UUID.self) { id in
-                if let thread = threads.first(where: { $0.id == id }) { ChatView(thread: thread) }
+                if let thread = threads.first(where: { $0.id == id }) {
+                    ChatView(thread: thread)
+                }
+            }
+            .onAppear {
+                guard !reduceMotion else { return }
+                withAnimation(.easeInOut(duration: 2).repeatForever(autoreverses: true)) {
+                    sparklePulse = true
+                }
             }
         }
+    }
+
+    private var heroCard: some View {
+        let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
+        return VStack(alignment: .leading, spacing: 14) {
+            AdaptiveStack(alignment: .leading, spacing: 12) {
+                Image(systemName: "sparkles")
+                    .font(.symbolHero)
+                    .foregroundStyle(.white)
+                    .symbolEffect(.pulse, isActive: sparklePulse && !reduceMotion)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Your Private Coach")
+                        .font(.detailTitle)
+                        .foregroundStyle(.white)
+                    Text("Grounded only in your logged workouts, weight, nutrition, and Apple Health trends.")
+                        .font(.cardDetail)
+                        .foregroundStyle(Color.white.opacity(0.92))
+                }
+            }
+            Button(action: start) {
+                Label("New Conversation", systemImage: "plus.bubble.fill")
+                    .font(.buttonLabel)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(.white)
+            .foregroundStyle(Color(hex: 0x4C1D95))
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            LinearGradient(
+                colors: [Color(hex: 0x4F46E5), Color(hex: 0x7C3AED), Color(hex: 0xEC4899)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            ),
+            in: shape
+        )
+        .overlay(shape.strokeBorder(Color.white.opacity(0.24), lineWidth: 1))
+        .shadow(color: Color(hex: 0x6D28D9).opacity(0.26), radius: 16, x: 0, y: 8)
     }
 
     private func start() {
@@ -52,87 +151,223 @@ struct CoachView: View {
 
 struct ChatView: View {
     @Environment(\.modelContext) private var context
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Query(sort: \ChatMessage.date) private var allMessages: [ChatMessage]
     let thread: ChatThread
+
     @State private var input = ""
     @State private var busy = false
     @State private var error = ""
     @State private var preview: String?
     @State private var task: Task<Void, Never>?
+    @State private var position = ScrollPosition()
+    @State private var isAwayFromBottom = false
+    @FocusState private var isComposerFocused: Bool
+    @ScaledMetric(relativeTo: .body) private var scaledButtonSize: CGFloat = 42
 
+    private var sendSize: CGFloat { min(scaledButtonSize, 52) }
     private var messages: [ChatMessage] { allMessages.filter { $0.threadID == thread.id } }
-    private let prompts = ["Analyse my weight trend", "Build me a routine for this week", "Am I plateauing?", "How is my recovery?", "Suggest my next goal", "What should I eat today?"]
+    private let prompts: [(text: String, palette: CardPalette, symbol: String)] = [
+        ("Analyse my weight trend", .ocean, "scalemass.fill"),
+        ("Build me a routine for this week", .sunset, "dumbbell.fill"),
+        ("Am I plateauing?", .lavender, "equal.circle.fill"),
+        ("How is my recovery?", .health, "heart.fill"),
+        ("Suggest my next goal", .mint, "target"),
+        ("What should I eat today?", .coral, "fork.knife")
+    ]
 
     var body: some View {
         ScrollView {
             LazyVStack(spacing: 12) {
                 if messages.isEmpty {
-                    ForEach(prompts, id: \.self) { prompt in
-                        Button(prompt) { send(prompt) }.buttonStyle(.glass)
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Quick Prompts")
+                            .font(.sectionLabel)
+                            .foregroundStyle(Color.inkSecondary)
+                            .padding(.top, 8)
+                        ForEach(Array(prompts.enumerated()), id: \.element.text) { index, prompt in
+                            Button {
+                                send(prompt.text)
+                            } label: {
+                                HStack(spacing: 10) {
+                                    IconTile(systemImage: prompt.symbol, color: prompt.palette.tileColor, size: 28)
+                                    Text(prompt.text)
+                                        .font(.rowTitle)
+                                        .foregroundStyle(Color.ink)
+                                    Spacer()
+                                    Image(systemName: "arrow.up.right")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(prompt.palette.accent)
+                                        .accessibilityHidden(true)
+                                }
+                                .colorfulCard(prompt.palette, cornerRadius: 18, padding: 12)
+                            }
+                            .buttonStyle(.plain)
+                            .staggeredAppear(index: index)
+                        }
                     }
                 }
-                ForEach(messages) { bubble($0) }
-                if busy { ProgressView("Thinking…") }
-                if !error.isEmpty {
-                    VStack {
-                        Text(error).font(.footnote).foregroundStyle(.red)
-                        Button("Retry") { run() }.buttonStyle(.bordered)
+                ForEach(messages) { message in
+                    bubble(message)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+                if busy {
+                    HStack(spacing: 10) {
+                        Image(systemName: "sparkles")
+                            .foregroundStyle(CardPalette.lavender.tileColor)
+                            .symbolEffect(.variableColor.iterative, isActive: !reduceMotion)
+                        Text("Thinking…")
+                            .font(.cardDetail)
+                            .foregroundStyle(Color.inkSecondary)
+                        Spacer()
                     }
-                    .card()
+                    .colorfulCard(.neutral, cornerRadius: 20, padding: 14)
+                    .frame(maxWidth: 260, alignment: .leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                if !error.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label("Couldn't Reply", systemImage: "exclamationmark.triangle.fill")
+                            .font(.rowTitle)
+                            .foregroundStyle(Color.critical)
+                        Text(error).font(.note).foregroundStyle(Color.ink)
+                        Button("Retry", action: run)
+                            .buttonStyle(.borderedProminent)
+                    }
+                    .colorfulCard(.neutral, cornerRadius: 20, padding: 14)
                 }
             }
-            .padding(20)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .frame(maxWidth: 620)
+            .frame(maxWidth: .infinity)
         }
+        .pulseScreen()
         .defaultScrollAnchor(.bottom)
-        .screenStyle()
+        .scrollPosition($position)
+        .scrollDismissesKeyboard(.never)
+        .simultaneousGesture(TapGesture().onEnded { isComposerFocused = false })
+        .onScrollGeometryChange(for: Bool.self) { geometry in
+            let maxOffset = geometry.contentSize.height - geometry.containerSize.height - geometry.contentInsets.top
+            return maxOffset - geometry.contentOffset.y > 80
+        } action: { _, away in
+            withAnimation(.smooth(duration: 0.2)) { isAwayFromBottom = away }
+        }
+        .overlay(alignment: .bottomTrailing) {
+            if isAwayFromBottom && !messages.isEmpty {
+                Button {
+                    withAnimation(.smooth(duration: 0.25)) {
+                        position.scrollTo(edge: .bottom)
+                    }
+                } label: {
+                    GlassCircleLabel(systemImage: "chevron.down", size: 44)
+                }
+                .tint(.primary)
+                .glassEffect(.regular.interactive(), in: .circle)
+                .accessibilityLabel("Scroll to Bottom")
+                .padding(.trailing, 16)
+                .padding(.bottom, 10)
+                .transition(.scale.combined(with: .opacity))
+            }
+        }
+        .safeAreaBar(edge: .bottom) { composer }
         .navigationTitle(thread.title)
         .navigationBarTitleDisplayMode(.inline)
-        .safeAreaInset(edge: .bottom) { composer }
         .toolbar {
-            Button("Context preview", systemImage: "eye") {
-                preview = CoachContext.build(context: context, question: input, shared: CoachSettings.current.shared)
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Context Preview", systemImage: "eye") {
+                    preview = CoachContext.build(context: context, question: input, shared: CoachSettings.current.shared)
+                }
             }
         }
         .sheet(isPresented: Binding(get: { preview != nil }, set: { if !$0 { preview = nil } })) {
             NavigationStack {
-                ScrollView { Text(preview ?? "").font(.footnote.monospaced()).textSelection(.enabled).padding() }
-                    .navigationTitle("Data the coach sees")
+                ScrollView {
+                    Text(preview ?? "")
+                        .font(.identifier)
+                        .textSelection(.enabled)
+                        .padding()
+                }
+                .navigationTitle("Data the Coach Sees")
+                .closeButton()
             }
         }
         .onDisappear { task?.cancel() }
     }
 
     private func bubble(_ message: ChatMessage) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(LocalizedStringKey(message.text)).textSelection(.enabled)
-            if !message.usage.isEmpty { Text(message.usage).font(.caption2).foregroundStyle(Theme.secondary) }
+        VStack(alignment: .leading, spacing: 6) {
+            Text(LocalizedStringKey(message.text))
+                .font(.bodyText)
+                .foregroundStyle(message.isUser ? Color.onOwnContent : Color.ink)
+                .textSelection(.enabled)
+            if !message.usage.isEmpty {
+                Text(message.usage)
+                    .font(.note)
+                    .foregroundStyle(message.isUser ? Color.onOwnContent.opacity(0.75) : Color.inkSecondary)
+            }
         }
         .padding(14)
-        .background(message.isUser ? Color.accentColor.opacity(0.18) : Theme.card, in: .rect(cornerRadius: 20))
+        .frame(maxWidth: 520, alignment: .leading)
+        .background(
+            message.isUser ? Color.ownContent : Color.surface,
+            in: RoundedRectangle(cornerRadius: 22, style: .continuous)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .strokeBorder(message.isUser ? Color.clear : Color.cardBorder, lineWidth: 1)
+        )
         .frame(maxWidth: .infinity, alignment: message.isUser ? .trailing : .leading)
     }
 
+    /// Liquid Glass composer with a SOLID Send circle inside (never glass on glass).
     private var composer: some View {
-        HStack(alignment: .bottom) {
-            TextField("Ask your coach", text: $input, axis: .vertical).lineLimit(1...5).padding(12).glassEffect(.regular, in: .rect(cornerRadius: 22))
-            Button("Send", systemImage: "arrow.up") { send(input) }
-                .labelStyle(.iconOnly).buttonStyle(.glassProminent).controlSize(.large)
-                .disabled(busy || input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        let canSend = !busy && !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return GlassEffectContainer(spacing: 10) {
+            HStack(alignment: .bottom, spacing: 8) {
+                TextField("Ask your coach", text: $input, axis: .vertical)
+                    .font(.bodyText)
+                    .lineLimit(1...5)
+                    .focused($isComposerFocused)
+                    .padding(.leading, 14)
+                    .padding(.vertical, 10)
+
+                Button {
+                    send(input)
+                } label: {
+                    Image(systemName: "arrow.up")
+                        .font(.symbolEmphasized)
+                        .foregroundStyle(canSend ? Color.onOwnContent : Color.inkSecondary)
+                        .frame(width: sendSize, height: sendSize)
+                        .background(canSend ? Color.ownContent : Color.fieldFill, in: .circle)
+                }
+                .buttonStyle(.plain)
+                .disabled(!canSend)
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                .accessibilityLabel("Send Message")
+                .padding(4)
+            }
+            .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
         }
-        .padding(.horizontal)
+        .padding(.horizontal, 16)
         .padding(.bottom, 8)
     }
 
     private func send(_ text: String) {
-        guard !busy else { return }
-        if messages.isEmpty { thread.title = String(text.prefix(40)) }
-        context.insert(ChatMessage(threadID: thread.id, isUser: true, text: text))
+        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !busy, !clean.isEmpty else { return }
+        if messages.isEmpty { thread.title = String(clean.prefix(40)) }
+        withAnimation(.smooth(duration: 0.25)) {
+            context.insert(ChatMessage(threadID: thread.id, isUser: true, text: clean))
+        }
         try? context.save()
         input = ""
+        withAnimation(.smooth(duration: 0.25)) {
+            position.scrollTo(edge: .bottom)
+        }
         run()
     }
 
-    /// Answers the last user message; also used by Retry.
     private func run() {
         let stored = context.all(ChatMessage.self).filter { $0.threadID == thread.id }.sorted { $0.date < $1.date }
         guard let last = stored.last, last.isUser else { return }
@@ -145,8 +380,13 @@ struct ChatView: View {
             do {
                 let reply = try await CoachService.reply(to: question, history: history, context: context)
                 if !Task.isCancelled {
-                    context.insert(ChatMessage(threadID: id, isUser: false, text: reply.text, usage: reply.usage))
+                    withAnimation(.smooth(duration: 0.25)) {
+                        context.insert(ChatMessage(threadID: id, isUser: false, text: reply.text, usage: reply.usage))
+                    }
                     try? context.save()
+                    withAnimation(.smooth(duration: 0.25)) {
+                        position.scrollTo(edge: .bottom)
+                    }
                 }
             } catch {
                 self.error = error.localizedDescription
@@ -170,21 +410,29 @@ struct CoachSettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Picker("Provider", selection: $provider) { ForEach(CoachProvider.allCases) { Text($0.rawValue).tag($0.rawValue) } }
+                Section("Provider") {
+                    Picker("Provider", selection: $provider) {
+                        ForEach(CoachProvider.allCases) { Text($0.rawValue).tag($0.rawValue) }
+                    }
+                }
                 if provider != CoachProvider.onDevice.rawValue {
                     Section {
                         TextField("Full https endpoint URL", text: $endpoint).keyboardType(.URL)
                         TextField("Model name", text: $model)
                         SecureField("API key or proxy token", text: $key)
-                    } header: { Text("Your AI service") } footer: {
+                    } header: { Text("Your AI Service") } footer: {
                         Text("OpenAI-style endpoints usually end in /v1/chat/completions, Anthropic in /v1/messages. A proxy you control is safer than a raw provider key.")
                     }
-                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+
                     Section {
-                        Toggle("Send my selected health data to this service", isOn: $consent)
-                    } footer: { Text("Off by default. Without it nothing is sent.") }
+                        Toggle("Send selected health data to this service", isOn: $consent)
+                    } footer: {
+                        Text("Off by default. Without it nothing leaves your iPhone.")
+                    }
                 }
-                Section("Data the coach can use") {
+                Section("Data the Coach Can Use") {
                     ForEach(ContextSection.allCases) { section in
                         Toggle(section.rawValue, isOn: Binding(
                             get: { !hidden.split(separator: ",").contains(Substring(section.rawValue)) },
@@ -192,16 +440,25 @@ struct CoachSettingsView: View {
                                 var set = Set(hidden.split(separator: ",").map(String.init))
                                 if on { set.remove(section.rawValue) } else { set.insert(section.rawValue) }
                                 hidden = set.sorted().joined(separator: ",")
-                            }))
+                            }
+                        ))
                     }
                 }
-                Section("Custom instructions") { TextField("Optional", text: $instructions, axis: .vertical) }
-                Toggle("Weekly review when I open the app", isOn: $weekly)
+                Section("Custom Instructions") {
+                    TextField("Optional coaching style", text: $instructions, axis: .vertical)
+                }
+                Section {
+                    Toggle("Weekly review when I open the app", isOn: $weekly)
+                }
             }
-            .navigationTitle("Coach settings")
-            .toolbar { Button("Done") { Keychain.save(key); dismiss() } }
+            .navigationTitle("Coach Settings")
+            .closeButton()
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { Keychain.save(key); dismiss() }
+                }
+            }
             .onAppear { key = Keychain.read() }
-            // Consent applies to one destination; changing it asks again.
             .onChange(of: endpoint) { consent = false }
             .onChange(of: provider) { consent = false }
         }

@@ -54,7 +54,7 @@ enum GoogleHealth {
             sleepTotals[calendar.startOfDay(for: when), default: 0] += number((s["summary"] as? [String: Any])?["minutesAsleep"]) / 60
         }
         var days: [Date: HealthDay] = [:]
-        for d in context.all(HealthDay.self) { days[d.date] = d }
+        for d in context.all(HealthDay.self) { days[calendar.startOfDay(for: d.date)] = d }
         func day(_ key: Date) -> HealthDay {
             if let d = days[key] { return d }
             let d = HealthDay(date: key); context.insert(d); days[key] = d; return d

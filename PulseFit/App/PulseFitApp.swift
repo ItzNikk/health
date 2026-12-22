@@ -11,8 +11,11 @@ struct PulseFitApp: App {
                 RootView().modelContainer(container)
             case .failure(let error):
                 // The database is never deleted or recreated on failure.
-                ContentUnavailableView("Couldn't open your data", systemImage: "externaldrive.badge.exclamationmark",
-                    description: Text("Nothing has been erased. Do not delete the app. Install the previous IPA over this one, then export a backup.\n\n\(error.localizedDescription)"))
+                ContentUnavailableView(
+                    "Couldn't Open Your Data",
+                    systemImage: "externaldrive.badge.exclamationmark",
+                    description: Text("Nothing has been erased. Do not delete the app. Install the previous IPA over this one, then export a backup.\n\n\(error.localizedDescription)")
+                )
             }
         }
     }
@@ -23,27 +26,37 @@ struct RootView: View {
     @Environment(\.scenePhase) private var phase
     @Query private var profiles: [Profile]
     @AppStorage("appearance") private var appearance = "system"
-    @AppStorage("accent") private var accent = AccentChoice.orange.rawValue
+    @AppStorage("accent") private var accent = AccentChoice.coral.rawValue
     @AppStorage("faceLock") private var faceLock = false
     @State private var unlocked = false
     @State private var router = Router()
+
+    private var activeAccent: AccentChoice {
+        if accent == "orange" { return .coral }
+        return AccentChoice(rawValue: accent) ?? .coral
+    }
 
     var body: some View {
         Group {
             if profiles.first?.onboarded == true {
                 MainTabs()
+                    .transition(.opacity.combined(with: .scale(scale: 0.98)))
             } else {
                 OnboardingView()
+                    .transition(.opacity)
             }
         }
+        .animation(.smooth(duration: 0.35), value: profiles.first?.onboarded == true)
         .environment(router)
-        .tint((AccentChoice(rawValue: accent) ?? .orange).color)
+        .tint(activeAccent.color)
         .preferredColorScheme(appearance == "light" ? .light : appearance == "dark" ? .dark : nil)
         .overlay {
             if faceLock && (!unlocked || phase != .active) {
                 LockView { Task { await unlock() } }
+                    .transition(.opacity)
             }
         }
+        .animation(.smooth(duration: 0.25), value: unlocked)
         .task {
             if faceLock { await unlock() }
         }
@@ -73,13 +86,41 @@ struct RootView: View {
 
 struct LockView: View {
     let unlock: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var pulse = false
+
     var body: some View {
         ZStack {
-            Rectangle().fill(.background).ignoresSafeArea()
-            VStack(spacing: 20) {
-                Image(systemName: "lock.fill").font(.largeTitle)
-                Text("PulseFit is locked").font(Theme.title)
-                Button("Unlock", action: unlock).buttonStyle(.glassProminent)
+            CanvasBackdrop(mood: .current())
+            VStack(spacing: 22) {
+                IconTile(systemImage: "lock.fill", color: CardPalette.indigo.tileColor, size: 72, symbolScale: 0.48)
+                    .scaleEffect(pulse && !reduceMotion ? 1.06 : 1)
+                    .shadow(color: CardPalette.indigo.tileColor.opacity(0.35), radius: 20, y: 8)
+                VStack(spacing: 6) {
+                    Text("PulseFit Is Locked")
+                        .font(.detailTitle)
+                        .foregroundStyle(Color.ink)
+                    BalancedText {
+                        Text("Authenticate with Face ID or your passcode to view your health data.")
+                            .font(.cardDetail)
+                            .foregroundStyle(Color.inkSecondary)
+                            .multilineTextAlignment(.center)
+                    }
+                }
+                .padding(.horizontal, 32)
+                Button(action: unlock) {
+                    Label("Unlock PulseFit", systemImage: "faceid")
+                        .font(.buttonLabel)
+                        .frame(minWidth: 180, minHeight: 44)
+                }
+                .buttonStyle(.glassProminent)
+                .controlSize(.large)
+            }
+        }
+        .onAppear {
+            guard !reduceMotion else { return }
+            withAnimation(.easeInOut(duration: 2).repeatForever(autoreverses: true)) {
+                pulse = true
             }
         }
     }
@@ -94,6 +135,7 @@ final class Router {
 
 struct MainTabs: View {
     @Environment(Router.self) private var router
+
     var body: some View {
         @Bindable var router = router
         TabView(selection: $router.tab) {
