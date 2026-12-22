@@ -198,7 +198,7 @@ struct CoachView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
-        .background(Color.canvas.opacity(0.55), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(Color.appCanvas.opacity(0.55), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     @ViewBuilder

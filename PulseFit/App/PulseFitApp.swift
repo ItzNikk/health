@@ -235,7 +235,7 @@ struct DailyQuoteOpeningView: View {
 
     var body: some View {
         ZStack {
-            Color.canvas.opacity(0.96).ignoresSafeArea()
+            Color.appCanvas.opacity(0.96).ignoresSafeArea()
             VStack(spacing: 22) {
                 Text(Date.now.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()).uppercased())
                     .font(.system(size: 11, weight: .semibold, design: .rounded))

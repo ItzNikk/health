@@ -153,8 +153,8 @@ enum HevyImporter {
                 let log = ExerciseLog(
                     name: name,
                     muscle: inferredMuscle(for: name),
-                    sets: currentSets,
-                    notes: currentNotes.joined(separator: " ")
+                    notes: currentNotes.joined(separator: " "),
+                    sets: currentSets
                 )
                 exercises.append(log)
                 currentExerciseName = nil
@@ -276,7 +276,7 @@ enum HevyImporter {
             rpe = Double(body[rpeRange])
         }
 
-        return SetLog(reps: reps, kg: kg, done: true, rpe: rpe, type: setType)
+        return SetLog(reps: reps, kg: kg, done: true, type: setType, rpe: rpe)
     }
 
     private static func parseFlexibleDate(_ raw: String) -> Date? {
