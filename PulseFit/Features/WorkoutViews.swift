@@ -153,7 +153,7 @@ struct WorkoutsView: View {
                 .frame(maxWidth: .infinity)
             }
             .pulseScreen()
-            .navigationTitle("Train")
+            .navigationTitle("Workout")
             .fullScreenCover(item: $draft, onDismiss: { savedDraft = SavedWorkout.load() }) {
                 WorkoutEditor(routine: $0.routine)
             }
@@ -818,8 +818,20 @@ struct WorkoutEditor: View {
                             .frame(maxWidth: .infinity, minHeight: 46)
                     }
                     .buttonStyle(.borderedProminent)
-                    .tint(CardPalette.indigo.tileColor)
+                    .buttonBorderShape(.roundedRectangle(radius: 10))
                     .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 4, trailing: 16))
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+
+                    Button(role: .destructive) { confirmDiscard = true } label: {
+                        Text("Discard Workout")
+                            .font(.headline)
+                            .foregroundStyle(Color.critical)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .background(Color.surface, in: .rect(cornerRadius: 10))
+                    }
+                    .buttonStyle(.plain)
+                    .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
 
@@ -840,7 +852,7 @@ struct WorkoutEditor: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { confirmDiscard = true }
+                    Button("Minimize", systemImage: "chevron.down") { snapshot.store(); dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Finish", action: save)
@@ -983,7 +995,7 @@ struct WorkoutEditor: View {
                 .padding(.vertical, 7)
                 .background(
                     set.done
-                        ? (isPR ? Color(hex: 0xFBBF24).opacity(0.10) : Color(hex: 0x34D399).opacity(0.10))
+                        ? (isPR ? Color(hex: 0xFBBF24).opacity(0.10) : Color.success.opacity(0.24))
                         : Color.appCanvas
                 )
                 .overlay(alignment: .leading) {
