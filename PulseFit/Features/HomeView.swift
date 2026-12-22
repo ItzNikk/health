@@ -54,6 +54,7 @@ struct HomeView: View {
     @State private var sheet: QuickSheet?
     @State private var celebration = 0
     @State private var toast: String?
+    @State private var syncing = false
     @State private var heartBeat = false
 
     private var health: HealthService { .shared }
@@ -64,7 +65,28 @@ struct HomeView: View {
     private var weekWorkouts: [Workout] { workouts.filter { $0.date > Date.now.addingTimeInterval(-7 * Analytics.day) } }
     private var streakDays: Int { Analytics.streak(workouts.map(\.date)) }
     private var sections: [DashboardSection] {
-        (profile?.dashboard ?? "").split(separator: ",").compactMap { DashboardSection(rawValue: String($0)) }
+        (profile?.dashboard ?? "").split(separator: ",")
+            .compactMap { DashboardSection(rawValue: String($0)) }
+            .filter { $0 != .activity } // Shown in the hero tile and recovery grid (avoids duplicates).
+    }
+
+    private var syncStatusLine: String {
+        if syncing || health.syncing { return "Syncing health data…" }
+        let dates = [health.lastSync, GoogleHealth.lastSyncDate].compactMap { $0 }
+        if let latest = dates.max() {
+            return "Synced \(latest.formatted(.relative(presentation: .named)))"
+        }
+        if (StepsService.shared.steps ?? 0) > 0 {
+            return "Live motion steps · Connect Health for calories & sleep"
+        }
+        return "No health source synced yet"
+    }
+
+    private var hasSyncedToday: Bool {
+        let cal = Calendar.current
+        return health.lastSync.map { cal.isDateInToday($0) } == true
+            || GoogleHealth.lastSyncDate.map { cal.isDateInToday($0) } == true
+            || (StepsService.shared.steps ?? 0) > 0
     }
 
     private var baselineRestingHR: Double {
@@ -89,11 +111,11 @@ struct HomeView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                LazyVStack(spacing: 16) {
-                    weekStrip
+                LazyVStack(spacing: 18) {
+                    heroRings
                         .staggeredAppear(index: 0)
 
-                    heroRings
+                    weekStrip
                         .staggeredAppear(index: 1)
 
                     readinessGrid
@@ -228,48 +250,108 @@ struct HomeView: View {
         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.cardBorder, lineWidth: 0.75))
     }
 
-    // MARK: - Hero Activity Rings (Steps, Active Energy, Workouts)
+    // MARK: - Apple Editorial Hero Tile (Live Real Data Only)
 
     private var heroRings: some View {
         let steps = liveSteps
-        let stepGoal = profile?.stepGoal ?? 8000
-        let burn = todayHealth?.activeKcal ?? 0
-        let weekCount = Double(weekWorkouts.count)
-        let weekGoal = Double(profile?.workoutsPerWeek ?? 3)
+        let stepGoal = profile?.stepGoal ?? 0
+        let activeBurn = todayHealth?.activeKcal ?? 0
+        let totalBurn = activeBurn + (todayHealth?.restingKcal ?? 0)
+        let sleep = todayHealth?.sleepHours ?? 0
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
 
-        return VStack(alignment: .leading, spacing: 16) {
-            HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Daily Activity")
-                        .font(.sectionTitle)
-                        .foregroundStyle(Color.ink)
-                    Text("Steps, energy, and workouts")
-                        .font(.note)
-                        .foregroundStyle(Color.inkSecondary)
+        return VStack(alignment: .leading, spacing: 18) {
+            HStack(alignment: .center, spacing: 8) {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(hasSyncedToday ? Color(hex: 0x30D158) : Color.white.opacity(0.35))
+                        .frame(width: 7, height: 7)
+                    Text(syncStatusLine)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(Color.white.opacity(0.75))
+                        .lineLimit(1)
                 }
                 Spacer(minLength: 4)
-                if (health.enabled && health.lastSync != nil) || GoogleHealth.connected || (StepsService.shared.steps ?? 0) > 0 {
-                    StatusPill(text: "Live", symbol: "heart.fill", color: .success)
+                Button {
+                    Task {
+                        syncing = true
+                        StepsService.shared.start()
+                        await HealthService.shared.syncIfEnabled(context: context)
+                        await GoogleHealth.autoSyncIfNeeded(context: context, minInterval: 0)
+                        WidgetSnapshotWriter.write(context: context)
+                        syncing = false
+                        showToast("Health updated")
+                    }
+                } label: {
+                    Label(syncing ? "Syncing" : "Sync", systemImage: "arrow.clockwise")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(Color(hex: 0x0071E3), in: .capsule)
+                }
+                .buttonStyle(.plain)
+                .disabled(syncing)
+            }
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text("STEPS TODAY")
+                    .font(.system(size: 11, weight: .semibold))
+                    .tracking(1.0)
+                    .foregroundStyle(Color.white.opacity(0.6))
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(steps > 0 ? Int(steps).formatted() : "0")
+                        .font(.system(size: 46, weight: .semibold).monospacedDigit())
+                        .tracking(-1.0)
+                        .foregroundStyle(.white)
+                        .contentTransition(.numericText())
+                    if stepGoal > 0 {
+                        Text("/ \(Int(stepGoal).formatted())")
+                            .font(.subheadline.weight(.medium).monospacedDigit())
+                            .foregroundStyle(Color.white.opacity(0.55))
+                    }
                 }
             }
 
-            if dynamicTypeSize.isAccessibilitySize {
-                VStack(spacing: 14) {
-                    ringRow("Steps", steps, stepGoal, "figure.walk", .success, Color(hex: 0x30D158), unit: "")
-                    ringRow("Active", burn, 500, "flame.fill", .warning, Color(hex: 0xFF9F0A), unit: "kcal")
-                    ringRow("Week", weekCount, weekGoal, "dumbbell.fill", .sleepAccent, Color(hex: 0x5E5CE6), unit: "")
+            if stepGoal > 0 {
+                GeometryReader { geo in
+                    let pct = min(max(steps / stepGoal, 0), 1)
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.white.opacity(0.14))
+                        Capsule().fill(Color(hex: 0x2997FF)).frame(width: geo.size.width * pct)
+                    }
                 }
-            } else {
-                HStack(spacing: 12) {
-                    ringColumn("Steps", steps, stepGoal, "figure.walk", .success, Color(hex: 0x30D158), suffix: "")
-                    ringColumn("Active", burn, 500, "flame.fill", .warning, Color(hex: 0xFF9F0A), suffix: "kcal")
-                    ringColumn("Week", weekCount, weekGoal, "dumbbell.fill", .sleepAccent, Color(hex: 0x5E5CE6), suffix: "")
-                }
+                .frame(height: 5)
+            }
+
+            Rectangle()
+                .fill(Color.white.opacity(0.12))
+                .frame(height: 0.75)
+
+            HStack(spacing: 12) {
+                heroMetric(label: "Active", value: activeBurn > 0 ? "\(Int(activeBurn.rounded())) kcal" : "—")
+                heroMetric(label: "Total Burn", value: totalBurn > 0 ? "\(Int(totalBurn.rounded())) kcal" : "—")
+                heroMetric(label: "Sleep", value: sleep > 0 ? "\(sleep.clean) h" : "—")
             }
         }
-        .padding(18)
-        .background(Color.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.cardBorder, lineWidth: 0.75))
+        .padding(22)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(hex: 0x1D1D1F), in: shape)
+        .overlay(shape.strokeBorder(Color.white.opacity(0.10), lineWidth: 0.75))
+    }
+
+    private func heroMetric(label: String, value: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(label)
+                .font(.caption2.weight(.medium))
+                .foregroundStyle(Color.white.opacity(0.6))
+            Text(value)
+                .font(.subheadline.weight(.semibold).monospacedDigit())
+                .foregroundStyle(.white)
+                .contentTransition(.numericText())
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func ringColumn(
@@ -525,14 +607,15 @@ struct HomeView: View {
 
     private var healthSummaryText: String {
         if health.syncing { return "Syncing latest on-device data…" }
-        if !health.enabled { return "Tap to read & write weight and workouts." }
-        if !health.cache.lastWriteSummary.isEmpty {
-            return "\(health.status) · \(health.cache.lastWriteSummary)"
+        var parts: [String] = []
+        if health.enabled {
+            parts.append(health.lastSync.map { "Apple Health synced \($0.formatted(date: .omitted, time: .shortened))" } ?? "Apple Health connected")
         }
-        if let last = health.lastSync {
-            return "Synced \(last.formatted(date: .omitted, time: .shortened)) · \(health.authorizedWriteCount) writes allowed"
+        if GoogleHealth.connected {
+            parts.append(GoogleHealth.lastSyncDate.map { "Google Health \($0.formatted(date: .omitted, time: .shortened))" } ?? "Google Health connected")
         }
-        return "Connected · tap to sync and manage permissions"
+        if !parts.isEmpty { return parts.joined(separator: " · ") }
+        return "Connect Apple Health or Google Health for real steps, calories & sleep."
     }
 
     // MARK: - Actions

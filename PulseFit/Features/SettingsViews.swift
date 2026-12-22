@@ -131,6 +131,21 @@ struct SettingsView: View {
                         }
                     }
                     NavigationLink {
+                        CoachSettingsView(embedded: true)
+                    } label: {
+                        let current = CoachSettings.current
+                        HStack(spacing: 12) {
+                            if !dynamicTypeSize.isAccessibilitySize {
+                                IconTile(systemImage: "sparkles", color: .actionBlue, size: 29)
+                            }
+                            Text("AI Coach (Gemini)").font(.rowTitle)
+                            Spacer()
+                            Text(current.provider == .gemini ? "Gemini" : current.provider == .onDevice ? "On-device" : "Custom")
+                                .font(.note)
+                                .foregroundStyle(Color.inkSecondary)
+                        }
+                    }
+                    NavigationLink {
                         ReminderSettings()
                     } label: {
                         settingsRow("Reminders", "bell.badge.fill", CardPalette.sunset.tileColor)

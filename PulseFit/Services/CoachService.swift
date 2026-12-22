@@ -5,6 +5,7 @@ import SwiftData
 
 enum CoachProvider: String, CaseIterable, Identifiable {
     case onDevice = "Apple on-device"
+    case gemini = "Google Gemini API"
     case openAI = "OpenAI-compatible API"
     case anthropic = "Anthropic API"
     var id: String { rawValue }
@@ -40,12 +41,16 @@ enum CoachPreset: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 
     var provider: CoachProvider {
-        self == .anthropic ? .anthropic : .openAI
+        switch self {
+        case .gemini: .gemini
+        case .anthropic: .anthropic
+        default: .openAI
+        }
     }
     var endpoint: String {
         switch self {
         case .openAI: "https://api.openai.com/v1/chat/completions"
-        case .gemini: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+        case .gemini: "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
         case .groq: "https://api.groq.com/openai/v1/chat/completions"
         case .openRouter: "https://openrouter.ai/api/v1/chat/completions"
         case .anthropic: "https://api.anthropic.com/v1/messages"
@@ -245,22 +250,50 @@ enum CoachService {
         return try await remote(settings: settings, system: system + "\n\nDATA\n" + data + "\nEND DATA", messages: messages, key: Keychain.read())
     }
 
+    static func resolvedGeminiEndpoint(endpoint: String, model: String) -> String {
+        let trimmedModel = model.trimmingCharacters(in: .whitespacesAndNewlines)
+        let activeModel = trimmedModel.isEmpty ? "gemini-2.5-flash" : trimmedModel
+        let trimmedURL = endpoint.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmedURL.isEmpty || trimmedURL.contains("/openai/") {
+            return "https://generativelanguage.googleapis.com/v1beta/models/\(activeModel):generateContent"
+        }
+        return trimmedURL
+    }
+
     static func request(settings: CoachSettings, system: String, messages: [[String: String]], key: String) throws -> URLRequest {
-        guard let url = URL(string: settings.endpoint), url.scheme?.lowercased() == "https", !settings.model.isEmpty, !key.isEmpty else {
+        let activeKey = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        let activeModel = settings.model.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedURL = settings.provider == .gemini
+            ? resolvedGeminiEndpoint(endpoint: settings.endpoint, model: activeModel)
+            : settings.endpoint.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: resolvedURL), url.scheme?.lowercased() == "https", !activeModel.isEmpty, !activeKey.isEmpty else {
             throw CoachError.setup
         }
         var request = URLRequest(url: url, timeoutInterval: 90)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        var body: [String: Any] = ["model": settings.model]
+        if settings.provider == .gemini {
+            request.setValue(activeKey, forHTTPHeaderField: "x-goog-api-key")
+            let contents: [[String: Any]] = messages.map { msg in
+                let role = msg["role"] == "assistant" ? "model" : "user"
+                return ["role": role, "parts": [["text": msg["content"] ?? ""]]]
+            }
+            let body: [String: Any] = [
+                "system_instruction": ["parts": [["text": system]]],
+                "contents": contents
+            ]
+            request.httpBody = try JSONSerialization.data(withJSONObject: body)
+            return request
+        }
+        var body: [String: Any] = ["model": activeModel]
         if settings.provider == .anthropic {
-            request.setValue(key, forHTTPHeaderField: "x-api-key")
+            request.setValue(activeKey, forHTTPHeaderField: "x-api-key")
             request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
             body["system"] = system
             body["messages"] = messages
             body["max_tokens"] = 3000
         } else {
-            request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+            request.setValue("Bearer \(activeKey)", forHTTPHeaderField: "Authorization")
             body["messages"] = [["role": "system", "content": system]] + messages
         }
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
@@ -274,12 +307,18 @@ enum CoachService {
             throw CoachError.server(status, friendly)
         }
         let json = (try JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+        // OpenAI-compatible
         let choice = (json["choices"] as? [[String: Any]])?.first?["message"] as? [String: Any]
+        // Anthropic
         let blocks = (json["content"] as? [[String: Any]])?.compactMap { $0["text"] as? String }.joined(separator: "\n")
-        guard let text = (choice?["content"] as? String) ?? blocks, !text.isEmpty else { throw CoachError.empty }
+        // Google Gemini native
+        let geminiParts = (((json["candidates"] as? [[String: Any]])?.first?["content"] as? [String: Any])?["parts"] as? [[String: Any]])?
+            .compactMap { $0["text"] as? String }.joined(separator: "\n")
+        guard let text = (choice?["content"] as? String) ?? blocks ?? geminiParts, !text.isEmpty else { throw CoachError.empty }
         let usage = json["usage"] as? [String: Any] ?? [:]
-        let input = (usage["prompt_tokens"] ?? usage["input_tokens"]) as? Int
-        let output = (usage["completion_tokens"] ?? usage["output_tokens"]) as? Int
+        let geminiUsage = json["usageMetadata"] as? [String: Any] ?? [:]
+        let input = (usage["prompt_tokens"] ?? usage["input_tokens"] ?? geminiUsage["promptTokenCount"]) as? Int
+        let output = (usage["completion_tokens"] ?? usage["output_tokens"] ?? geminiUsage["candidatesTokenCount"]) as? Int
         return CoachReply(text: text, usage: input.map { "Tokens: \($0) in, \(output ?? 0) out" } ?? "Usage not reported")
     }
 

@@ -32,24 +32,11 @@ struct CoachView: View {
                         ScienceHubView()
                     } label: {
                         HStack(spacing: 12) {
-                            ZStack {
-                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    .fill(
-                                        LinearGradient(
-                                            colors: [Color(hex: 0x34D399), Color(hex: 0x38BDF8)],
-                                            startPoint: .topLeading,
-                                            endPoint: .bottomTrailing
-                                        )
-                                    )
-                                    .frame(width: 40, height: 40)
-                                Image(systemName: "flask.fill")
-                                    .font(.subheadline.weight(.bold))
-                                    .foregroundStyle(.white)
-                            }
+                            IconTile(systemImage: "flask.fill", color: .success, size: 40, symbolScale: 0.5)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Protein & Latest Science")
                                     .font(.rowTitle)
-                                    .gradientForeground([Color(hex: 0x34D399), Color(hex: 0x38BDF8)])
+                                    .foregroundStyle(Color.ink)
                                 Text("Circular protein dial, tips & live PubMed studies")
                                     .font(.caption)
                                     .foregroundStyle(Color.inkSecondary)
@@ -59,10 +46,7 @@ struct CoachView: View {
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(Color.inkSecondary)
                         }
-                        .padding(14)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color(hex: 0x34D399).opacity(0.32), lineWidth: 1))
+                        .colorfulCard(.neutral, cornerRadius: 18, padding: 14)
                     }
                     .buttonStyle(.plain)
                     .staggeredAppear(index: 1)
@@ -214,15 +198,8 @@ struct CoachView: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            LinearGradient(
-                colors: [Color.surface, Color.elevatedSurface],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            ),
-            in: shape
-        )
-        .overlay(shape.strokeBorder(Color.brand.opacity(0.28), lineWidth: 1))
+        .background(Color.surface, in: shape)
+        .overlay(shape.strokeBorder(Color.cardBorder, lineWidth: 0.75))
     }
 
     private func contextStat(value: String, label: String) -> some View {
@@ -631,6 +608,7 @@ struct ChatView: View {
 }
 
 struct CoachSettingsView: View {
+    var embedded: Bool = false
     @Environment(\.dismiss) private var dismiss
     @AppStorage("coachProvider") private var provider = CoachProvider.onDevice.rawValue
     @AppStorage("coachEndpoint") private var endpoint = ""
@@ -643,8 +621,15 @@ struct CoachSettingsView: View {
     @State private var testResult = ""
     @State private var testing = false
 
-    var body: some View {
-        NavigationStack {
+    @ViewBuilder var body: some View {
+        if embedded {
+            form
+        } else {
+            NavigationStack { form }
+        }
+    }
+
+    private var form: some View {
             Form {
                 Section("Provider") {
                     Picker("Provider", selection: $provider) {
@@ -677,14 +662,22 @@ struct CoachSettingsView: View {
                         .scrollIndicators(.hidden)
                     }
                     Section {
-                        TextField("Full https endpoint URL", text: $endpoint).keyboardType(.URL)
+                        if provider != CoachProvider.gemini.rawValue {
+                            TextField("Full https endpoint URL", text: $endpoint).keyboardType(.URL)
+                        }
                         TextField("Model name", text: $model)
-                        SecureField("API key or proxy token", text: $key)
+                        SecureField(provider == CoachProvider.gemini.rawValue ? "Google AI Studio API key" : "API key or proxy token", text: $key)
                         Button {
                             testing = true
                             testResult = ""
                             let activeProvider = CoachProvider(rawValue: provider) ?? .openAI
-                            let url = endpoint, m = model, k = key
+                            let url = activeProvider == .gemini
+                                ? CoachService.resolvedGeminiEndpoint(endpoint: endpoint, model: model)
+                                : endpoint
+                            let m = model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && activeProvider == .gemini
+                                ? CoachPreset.gemini.defaultModel
+                                : model
+                            let k = key
                             Task {
                                 let res = await CoachService.testConnection(provider: activeProvider, endpoint: url, model: m, key: k)
                                 switch res {
@@ -696,14 +689,18 @@ struct CoachSettingsView: View {
                         } label: {
                             Label(testing ? "Testing…" : "Test Connection", systemImage: "antenna.radiowaves.left.and.right")
                         }
-                        .disabled(testing || endpoint.isEmpty || model.isEmpty || key.isEmpty)
+                        .disabled(testing || (provider != CoachProvider.gemini.rawValue && endpoint.isEmpty) || model.isEmpty || key.isEmpty)
                         if !testResult.isEmpty {
                             Text(testResult)
                                 .font(.note)
                                 .foregroundStyle(testResult.hasPrefix("Connected") ? Color.success : Color.critical)
                         }
                     } header: { Text("Your AI Service") } footer: {
-                        Text("OpenAI-style endpoints usually end in /v1/chat/completions, Anthropic in /v1/messages. A proxy you control is safer than a raw provider key.")
+                        if provider == CoachProvider.gemini.rawValue {
+                            Text("Uses Google's native Gemini API with x-goog-api-key. Create a key at aistudio.google.com/apikey. Model defaults to gemini-2.5-flash.")
+                        } else {
+                            Text("OpenAI-style endpoints usually end in /v1/chat/completions, Anthropic in /v1/messages. A proxy you control is safer than a raw provider key.")
+                        }
                     }
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
@@ -734,16 +731,35 @@ struct CoachSettingsView: View {
                 }
             }
             .navigationTitle("Coach Settings")
-            .closeButton()
+            .closeButton(isVisible: !embedded)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { Keychain.save(key); dismiss() }
+                if !embedded {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { Keychain.save(key); dismiss() }
+                    }
                 }
             }
             .onAppear { key = Keychain.read() }
+            .onChange(of: key) { _, newValue in
+                if embedded { Keychain.save(newValue) }
+            }
             .onChange(of: endpoint) { consent = false }
-            .onChange(of: provider) { consent = false }
-        }
+            .onChange(of: provider) { _, newValue in
+                consent = false
+                testResult = ""
+                if newValue == CoachProvider.gemini.rawValue {
+                    endpoint = CoachPreset.gemini.endpoint
+                    if model.isEmpty || !model.lowercased().contains("gemini") {
+                        model = CoachPreset.gemini.defaultModel
+                    }
+                } else if newValue == CoachProvider.anthropic.rawValue && (endpoint.isEmpty || endpoint.contains("generativelanguage")) {
+                    endpoint = CoachPreset.anthropic.endpoint
+                    model = CoachPreset.anthropic.defaultModel
+                } else if newValue == CoachProvider.openAI.rawValue && (endpoint.isEmpty || endpoint.contains("generativelanguage")) {
+                    endpoint = CoachPreset.openAI.endpoint
+                    model = CoachPreset.openAI.defaultModel
+                }
+            }
     }
 }
 
