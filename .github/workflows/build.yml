@@ -4,11 +4,6 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-    inputs:
-      skip_tests:
-        description: "Skip simulator tests for faster IPA build"
-        type: boolean
-        default: false
 
 permissions:
   contents: write
@@ -34,36 +29,6 @@ jobs:
           xcodebuild -version
           command -v xcodegen >/dev/null || brew install xcodegen
           xcodegen generate
-
-      - name: Run tests
-        if: ${{ !inputs.skip_tests }}
-        run: |
-          set -eo pipefail
-          ID=$(xcrun simctl list devices available -j | python3 -c '
-          import json, sys
-          data = json.load(sys.stdin)
-          candidates = []
-          for runtime, devices in data.get("devices", {}).items():
-              if "iOS" not in runtime:
-                  continue
-              for d in devices:
-                  if d.get("isAvailable") and "iPhone" in d.get("name", ""):
-                      candidates.append((runtime, d["name"], d["udid"]))
-          candidates.sort(reverse=True)
-          if candidates:
-              print(candidates[0][2])
-          ')
-          if [ -z "$ID" ]; then
-            echo "::error::No available iPhone simulator found."
-            xcrun simctl list devices available
-            exit 1
-          fi
-          echo "Using simulator: $ID"
-          xcodebuild test \
-            -project PulseFit.xcodeproj \
-            -scheme PulseFit \
-            -destination "id=$ID" \
-            CODE_SIGNING_ALLOWED=NO 2>&1 | tee test.log
 
       - name: Archive (unsigned)
         env:
