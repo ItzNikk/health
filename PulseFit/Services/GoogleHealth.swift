@@ -51,9 +51,13 @@ enum GoogleHealth {
             .replacingOccurrences(of: "+", with: "-")
             .replacingOccurrences(of: "/", with: "_")
             .replacingOccurrences(of: "=", with: "")
-        let scopes = ["activity_and_fitness", "health_metrics_and_measurements", "sleep"]
-            .map { "https://www.googleapis.com/auth/googlehealth.\($0).readonly" }
-            .joined(separator: " ")
+        let scopes = [
+            "https://www.googleapis.com/auth/googlehealth.activity_and_fitness.readonly",
+            "https://www.googleapis.com/auth/googlehealth.activity_and_fitness.writeonly",
+            "https://www.googleapis.com/auth/googlehealth.health_metrics_and_measurements.readonly",
+            "https://www.googleapis.com/auth/googlehealth.health_metrics_and_measurements.writeonly",
+            "https://www.googleapis.com/auth/googlehealth.sleep.readonly"
+        ].joined(separator: " ")
         var url = URLComponents(string: "https://accounts.google.com/o/oauth2/v2/auth")!
         url.queryItems = [
             "client_id": id,
@@ -119,8 +123,95 @@ enum GoogleHealth {
             context.insert(WeightEntry(date: when, kg: number(w["weightGrams"]) / 1000, note: "Google Health", externalID: "google:" + raw))
         }
         try context.save()
+
+        // Two-way sync: push new local weight entries and workouts from the last 30 days.
+        var uploadedWeights = Set(UserDefaults.standard.stringArray(forKey: "googleUploadedWeightIDs") ?? [])
+        for entry in context.all(WeightEntry.self) where entry.date >= since && entry.kg > 0 {
+            if entry.externalID.hasPrefix("google:") { continue }
+            let key = entry.id.uuidString
+            if uploadedWeights.contains(key) { continue }
+            if (try? await writeWeight(entry, access: access)) != nil {
+                uploadedWeights.insert(key)
+            }
+        }
+        UserDefaults.standard.set(Array(uploadedWeights), forKey: "googleUploadedWeightIDs")
+
+        var uploadedWorkouts = Set(UserDefaults.standard.stringArray(forKey: "googleUploadedWorkoutIDs") ?? [])
+        for workout in context.all(Workout.self) where workout.date >= since {
+            let key = workout.id.uuidString
+            if uploadedWorkouts.contains(key) { continue }
+            if (try? await writeWorkout(workout, access: access)) != nil {
+                uploadedWorkouts.insert(key)
+            }
+        }
+        UserDefaults.standard.set(Array(uploadedWorkouts), forKey: "googleUploadedWorkoutIDs")
+
         lastSyncDate = .now
         WidgetSnapshotWriter.write(context: context)
+    }
+
+    private static func writeWeight(_ entry: WeightEntry, access: String) async throws {
+        let iso = entry.date.formatted(.iso8601)
+        let offset = utcOffsetString(for: entry.date)
+        let payload: [String: Any] = [
+            "sampleTime": [
+                "dateTime": iso,
+                "utcOffset": offset
+            ],
+            "weight": [
+                "weightGrams": Int((entry.kg * 1000).rounded())
+            ]
+        ]
+        try await postDataPoint(type: "weight", body: payload, access: access)
+    }
+
+    private static func writeWorkout(_ workout: Workout, access: String) async throws {
+        let durationSeconds = max(60, Int((workout.minutes * 60).rounded()))
+        let endDate = workout.date.addingTimeInterval(TimeInterval(durationSeconds))
+        let offset = utcOffsetSecondsString(for: workout.date)
+        let payload: [String: Any] = [
+            "dataSource": [
+                "recordingMethod": "ACTIVELY_MEASURED",
+                "platform": "GOOGLE_WEB_API"
+            ],
+            "exercise": [
+                "interval": [
+                    "startTime": workout.date.formatted(.iso8601),
+                    "startUtcOffset": offset,
+                    "endTime": endDate.formatted(.iso8601),
+                    "endUtcOffset": offset
+                ],
+                "exerciseType": "WEIGHTLIFTING",
+                "activeDuration": "\(durationSeconds)s"
+            ]
+        ]
+        try await postDataPoint(type: "exercise", body: payload, access: access)
+    }
+
+    private static func postDataPoint(type: String, body: [String: Any], access: String) async throws {
+        guard let url = URL(string: "https://health.googleapis.com/v4/users/me/dataTypes/\(type)/dataPoints") else { return }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("Bearer \(access)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let status = (response as? HTTPURLResponse)?.statusCode, (200...299).contains(status) else {
+            throw Failure(errorDescription: String(String(decoding: data, as: UTF8.self).prefix(300)))
+        }
+    }
+
+    private static func utcOffsetString(for date: Date) -> String {
+        let seconds = TimeZone.current.secondsFromGMT(for: date)
+        let sign = seconds >= 0 ? "+" : "-"
+        let absSeconds = abs(seconds)
+        let hours = absSeconds / 3600
+        let mins = (absSeconds % 3600) / 60
+        return String(format: "%@%02d:%02d", sign, hours, mins)
+    }
+
+    private static func utcOffsetSecondsString(for date: Date) -> String {
+        "\(TimeZone.current.secondsFromGMT(for: date))s"
     }
 
     private static func number(_ value: Any?) -> Double {
@@ -259,11 +350,11 @@ struct GoogleHealthSettings: View {
                         .font(.detailTitle)
                         .foregroundStyle(.white)
                     if connected, let last = GoogleHealth.lastSyncDate {
-                        Text("Auto-syncs on open · Last synced \(last.formatted(.relative(presentation: .named)))")
+                        Text("Two-way auto-sync · Last synced \(last.formatted(.relative(presentation: .named)))")
                             .font(.cardDetail)
                             .foregroundStyle(Color.white.opacity(0.92))
                     } else {
-                        Text("Auto-syncs steps, sleep, and weight directly—no Apple Health entitlement needed.")
+                        Text("Two-way sync: reads steps, sleep & weight and writes your weight & workouts to Google Health.")
                             .font(.cardDetail)
                             .foregroundStyle(Color.white.opacity(0.92))
                     }

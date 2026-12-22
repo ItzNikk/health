@@ -299,92 +299,176 @@ struct WeightTrainingWidget: Widget {
 struct RestTimerLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: RestTimerAttributes.self) { context in
+            let isResting = context.state.endTime > .now && !context.isStale
             let range = timerRange(for: context.state)
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .firstTextBaseline) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 5) {
-                            Image(systemName: "timer")
-                                .font(.caption2.bold())
-                                .foregroundStyle(WidgetPalette.coral)
-                            Text(context.state.endTime > .now && !context.isStale ? "REST" : "WORKOUT")
-                                .font(.system(size: 10, weight: .bold))
-                                .tracking(0.8)
-                                .foregroundStyle(WidgetPalette.coral)
-                            Text("· \(context.attributes.workoutName)")
-                                .font(.caption2)
-                                .foregroundStyle(WidgetPalette.secondaryText)
+            let accent = isResting ? WidgetPalette.coral : WidgetPalette.emerald
+            let badgeIcon = isResting ? "timer" : "figure.strengthtraining.traditional"
+            let secondaryColor = isResting ? WidgetPalette.amber : WidgetPalette.indigo
+
+            ZStack {
+                LinearGradient(
+                    colors: isResting
+                        ? [Color(red: 0.14, green: 0.08, blue: 0.07), WidgetPalette.canvas]
+                        : [Color(red: 0.05, green: 0.12, blue: 0.11), WidgetPalette.canvas],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(alignment: .center, spacing: 12) {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .fill(
+                                    LinearGradient(
+                                        colors: [accent, secondaryColor],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    )
+                                )
+                                .frame(width: 44, height: 44)
+                            Image(systemName: badgeIcon)
+                                .font(.system(size: 20, weight: .bold))
+                                .foregroundStyle(.white)
+                        }
+
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack(spacing: 6) {
+                                HStack(spacing: 4) {
+                                    Image(systemName: isResting ? "flame.fill" : "bolt.fill")
+                                        .font(.system(size: 9, weight: .bold))
+                                    Text(isResting ? "REST BREAK" : "LIVE SESSION")
+                                        .font(.system(size: 9, weight: .heavy))
+                                        .tracking(0.8)
+                                }
+                                .foregroundStyle(accent)
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 3)
+                                .background(accent.opacity(0.18), in: Capsule())
+
+                                Text(context.attributes.workoutName)
+                                    .font(.caption2.weight(.medium))
+                                    .foregroundStyle(WidgetPalette.secondaryText)
+                                    .lineLimit(1)
+                            }
+
+                            Text(context.state.exerciseName.isEmpty ? "Next Set Ready" : context.state.exerciseName)
+                                .font(.headline.weight(.bold))
+                                .foregroundStyle(.white)
                                 .lineLimit(1)
                         }
-                        Text(context.state.exerciseName.isEmpty ? "Next Set" : context.state.exerciseName)
-                            .font(.headline.bold())
-                            .foregroundStyle(.white)
-                            .lineLimit(1)
-                    }
-                    Spacer()
-                    clock(context.state, resting: !context.isStale)
-                        .font(.system(size: 32, weight: .bold, design: .rounded).monospacedDigit())
-                        .foregroundStyle(.white)
-                        .multilineTextAlignment(.trailing)
-                }
 
-                ProgressView(timerInterval: range, countsDown: true)
-                    .progressViewStyle(.linear)
-                    .tint(WidgetPalette.coral)
+                        Spacer(minLength: 4)
+
+                        VStack(alignment: .trailing, spacing: 1) {
+                            clock(context.state, resting: !context.isStale)
+                                .font(.system(size: 28, weight: .bold, design: .rounded).monospacedDigit())
+                                .foregroundStyle(.white)
+                                .multilineTextAlignment(.trailing)
+                            Text(isResting ? "remaining" : "elapsed")
+                                .font(.system(size: 9, weight: .semibold))
+                                .foregroundStyle(WidgetPalette.secondaryText)
+                        }
+                    }
+
+                    if isResting {
+                        ProgressView(timerInterval: range, countsDown: true)
+                            .progressViewStyle(.linear)
+                            .tint(
+                                LinearGradient(
+                                    colors: [accent, secondaryColor],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                    } else {
+                        HStack(spacing: 8) {
+                            Label("Stay locked in", systemImage: "sparkles")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(accent)
+                            Spacer()
+                            Label("PulseFit", systemImage: "heart.fill")
+                                .font(.caption2.weight(.medium))
+                                .foregroundStyle(WidgetPalette.secondaryText)
+                        }
+                    }
+                }
+                .padding(16)
             }
-            .padding(16)
             .activityBackgroundTint(WidgetPalette.canvas)
             .activitySystemActionForegroundColor(.white)
         } dynamicIsland: { context in
+            let isResting = context.state.endTime > .now && !context.isStale
             let range = timerRange(for: context.state)
+            let accent = isResting ? WidgetPalette.coral : WidgetPalette.emerald
+            let badgeIcon = isResting ? "timer" : "figure.strengthtraining.traditional"
+
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Label(context.state.endTime > .now && !context.isStale ? "Rest" : "Workout", systemImage: "timer")
-                            .font(.caption2.bold())
-                            .foregroundStyle(WidgetPalette.coral)
-                        Text(context.state.exerciseName.isEmpty ? "Next Set" : context.state.exerciseName)
-                            .font(.subheadline.bold())
-                            .foregroundStyle(.white)
-                            .lineLimit(1)
+                    HStack(spacing: 8) {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .fill(accent.opacity(0.22))
+                                .frame(width: 32, height: 32)
+                            Image(systemName: badgeIcon)
+                                .font(.subheadline.bold())
+                                .foregroundStyle(accent)
+                        }
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(isResting ? "REST" : "ACTIVE")
+                                .font(.system(size: 9, weight: .heavy))
+                                .tracking(0.6)
+                                .foregroundStyle(accent)
+                            Text(context.state.exerciseName.isEmpty ? "Next Set" : context.state.exerciseName)
+                                .font(.subheadline.bold())
+                                .foregroundStyle(.white)
+                                .lineLimit(1)
+                        }
                     }
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     clock(context.state, resting: !context.isStale)
-                        .font(.title2.bold().monospacedDigit())
-                        .foregroundStyle(WidgetPalette.coral)
+                        .font(.system(size: 22, weight: .bold, design: .rounded).monospacedDigit())
+                        .foregroundStyle(accent)
                         .multilineTextAlignment(.trailing)
                         .frame(minWidth: 64, alignment: .trailing)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(alignment: .leading, spacing: 6) {
-                        ProgressView(timerInterval: range, countsDown: true)
-                            .progressViewStyle(.linear)
-                            .tint(WidgetPalette.coral)
-                        Text(context.attributes.workoutName)
-                            .font(.caption2)
-                            .foregroundStyle(WidgetPalette.secondaryText)
-                            .lineLimit(1)
+                        if isResting {
+                            ProgressView(timerInterval: range, countsDown: true)
+                                .progressViewStyle(.linear)
+                                .tint(accent)
+                        }
+                        HStack(spacing: 6) {
+                            Label(context.attributes.workoutName, systemImage: "dumbbell.fill")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(WidgetPalette.secondaryText)
+                                .lineLimit(1)
+                            Spacer()
+                            Label(isResting ? "Breathe & recover" : "Strong work", systemImage: isResting ? "wind" : "flame.fill")
+                                .font(.caption2.weight(.medium))
+                                .foregroundStyle(accent)
+                        }
                     }
                     .padding(.top, 4)
                 }
             } compactLeading: {
-                Image(systemName: "timer")
+                Image(systemName: badgeIcon)
                     .font(.caption.bold())
-                    .foregroundStyle(WidgetPalette.coral)
+                    .foregroundStyle(accent)
             } compactTrailing: {
                 clock(context.state, resting: !context.isStale)
-                    .font(.caption.bold().monospacedDigit())
+                    .font(.system(size: 12, weight: .bold, design: .rounded).monospacedDigit())
                     .foregroundStyle(.white)
                     .multilineTextAlignment(.trailing)
                     .frame(width: 44)
                     .minimumScaleFactor(0.75)
             } minimal: {
-                Image(systemName: "timer")
+                Image(systemName: isResting ? "timer" : "flame.fill")
                     .font(.caption2.bold())
-                    .foregroundStyle(WidgetPalette.coral)
+                    .foregroundStyle(accent)
             }
-            .keylineTint(WidgetPalette.coral)
+            .keylineTint(accent)
         }
     }
 
