@@ -20,11 +20,34 @@ final class RestTimerService {
     private var clearTask: Task<Void, Never>?
     private static let notificationID = "pulsefit.rest.timer"
 
-    #if canImport(ActivityKit)
-    private var currentActivity: Activity<RestTimerAttributes>?
-    #endif
+    private var startedAt: Date?
 
     private init() {}
+
+    /// One Live Activity lasts for the whole workout; rest periods update it.
+    func startWorkout(name: String, started: Date) {
+        workoutName = name
+        startedAt = started
+        if endTime == nil { showIdle() }
+    }
+
+    func endWorkout() {
+        skip()
+        startedAt = nil
+        #if canImport(ActivityKit)
+        Task.detached {
+            for activity in Activity<RestTimerAttributes>.activities {
+                await activity.end(nil, dismissalPolicy: .immediate)
+            }
+        }
+        #endif
+    }
+
+    private func showIdle() {
+        #if canImport(ActivityKit)
+        push(RestTimerAttributes.ContentState(endTime: .distantPast, exerciseName: exerciseName, totalSeconds: 1, startedAt: startedAt))
+        #endif
+    }
 
     func start(seconds: Int, exerciseName: String, workoutName: String = "Workout") {
         let clamped = max(1, seconds)
@@ -42,9 +65,10 @@ final class RestTimerService {
         let state = RestTimerAttributes.ContentState(
             endTime: targetEnd,
             exerciseName: exerciseName,
-            totalSeconds: clamped
+            totalSeconds: clamped,
+            startedAt: startedAt
         )
-        startOrUpdateActivity(state: state, workoutName: workoutName)
+        push(state)
         #endif
     }
 
@@ -69,9 +93,10 @@ final class RestTimerService {
         let state = RestTimerAttributes.ContentState(
             endTime: newEnd,
             exerciseName: exerciseName,
-            totalSeconds: updatedTotal
+            totalSeconds: updatedTotal,
+            startedAt: startedAt
         )
-        updateActivity(state: state)
+        push(state)
         #endif
     }
 
@@ -82,9 +107,7 @@ final class RestTimerService {
 
         cancelNotification()
 
-        #if canImport(ActivityKit)
-        endActivity(immediate: true)
-        #endif
+        showIdle()
     }
 
     // MARK: - Auto-clear
@@ -100,9 +123,7 @@ final class RestTimerService {
             if let activeEnd = self.endTime, activeEnd <= .now.addingTimeInterval(0.25) {
                 self.endTime = nil
                 self.clearTask = nil
-                #if canImport(ActivityKit)
-                self.endActivity(immediate: false)
-                #endif
+                self.showIdle()
             }
         }
     }
@@ -155,64 +176,16 @@ final class RestTimerService {
     // MARK: - ActivityKit (safe for free Apple ID / Sideloadly)
 
     #if canImport(ActivityKit)
-    private func startOrUpdateActivity(state: RestTimerAttributes.ContentState, workoutName: String) {
-        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
-
-        if let existing = currentActivity {
-            if existing.activityState == .active || existing.activityState == .stale {
-                let activityID = existing.id
-                let staleDate = state.endTime
-                Task.detached {
-                    guard let activity = Activity<RestTimerAttributes>.activities.first(where: { $0.id == activityID }) else { return }
-                    let content = ActivityContent(state: state, staleDate: staleDate)
-                    await activity.update(content)
-                }
-                return
-            } else {
-                currentActivity = nil
+    private func push(_ state: RestTimerAttributes.ContentState) {
+        guard startedAt != nil, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        let stale: Date? = state.endTime > .now ? state.endTime : nil
+        let content = ActivityContent(state: state, staleDate: stale)
+        if let id = Activity<RestTimerAttributes>.activities.first(where: { $0.activityState == .active || $0.activityState == .stale })?.id {
+            Task.detached {
+                await Activity<RestTimerAttributes>.activities.first { $0.id == id }?.update(content)
             }
-        }
-
-        let attributes = RestTimerAttributes(workoutName: workoutName)
-        let content = ActivityContent(state: state, staleDate: state.endTime)
-        do {
-            currentActivity = try Activity<RestTimerAttributes>.request(
-                attributes: attributes,
-                content: content,
-                pushType: nil
-            )
-        } catch {
-            // Live Activities may be unavailable on free signing profiles or disabled in Settings.
-            currentActivity = nil
-        }
-    }
-
-    private func updateActivity(state: RestTimerAttributes.ContentState) {
-        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
-        guard let activityID = currentActivity?.id else { return }
-        let staleDate = state.endTime
-        Task.detached {
-            guard let activity = Activity<RestTimerAttributes>.activities.first(where: { $0.id == activityID }) else { return }
-            let content = ActivityContent(state: state, staleDate: staleDate)
-            await activity.update(content)
-        }
-    }
-
-    private func endActivity(immediate: Bool) {
-        let activityID = currentActivity?.id
-        currentActivity = nil
-        guard let activityID else { return }
-
-        let finalState = RestTimerAttributes.ContentState(
-            endTime: .now,
-            exerciseName: exerciseName,
-            totalSeconds: totalSeconds
-        )
-        let policy: ActivityUIDismissalPolicy = immediate ? .immediate : .default
-        Task.detached {
-            guard let activity = Activity<RestTimerAttributes>.activities.first(where: { $0.id == activityID }) else { return }
-            let content = ActivityContent(state: finalState, staleDate: nil)
-            await activity.end(content, dismissalPolicy: policy)
+        } else {
+            _ = try? Activity<RestTimerAttributes>.request(attributes: RestTimerAttributes(workoutName: workoutName), content: content, pushType: nil)
         }
     }
     #endif

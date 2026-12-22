@@ -9,8 +9,12 @@ struct SettingsView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Query private var profiles: [Profile]
     @AppStorage("appearance") private var appearance = "system"
-    @AppStorage("accent") private var accent = AccentChoice.coral.rawValue
+    @AppStorage("accent") private var accent = AccentChoice.ocean.rawValue
     @AppStorage("faceLock") private var faceLock = false
+    @AppStorage("fontStyle") private var font = "system"
+    @AppStorage("defaultRest") private var defaultRest = 90
+    @AppStorage("autoRest") private var autoRest = true
+    @State private var importing = false
 
     private var health: HealthService { .shared }
     private var selectedAccent: AccentChoice {
@@ -18,8 +22,11 @@ struct SettingsView: View {
         return AccentChoice(rawValue: accent) ?? .coral
     }
 
-    var body: some View {
-        NavigationStack {
+    @ViewBuilder var body: some View {
+        if embedded { form } else { NavigationStack { form } }
+    }
+
+    private var form: some View {
             Form {
                 Section("Appearance") {
                     Picker("Theme", selection: $appearance) {
@@ -64,6 +71,21 @@ struct SettingsView: View {
                     .sensoryFeedback(.selection, trigger: accent)
                 }
 
+                Section("Customize") {
+                    Picker("Font", selection: $font) {
+                        Text("System").tag("system")
+                        Text("Rounded").tag("rounded")
+                        Text("Serif").tag("serif")
+                        Text("Mono").tag("mono")
+                    }
+                    NavigationLink("Home Screen") { CustomizeHomeView() }
+                }
+
+                Section("Workout") {
+                    Toggle("Start rest timer after a set", isOn: $autoRest)
+                    Stepper("Default rest: \(defaultRest.clock)", value: $defaultRest, in: 15...600, step: 15)
+                }
+
                 if let profile = profiles.first {
                     TargetsSection(profile: profile)
                 }
@@ -105,9 +127,7 @@ struct SettingsView: View {
                     } label: {
                         settingsRow("Data Management", "externaldrive.fill", CardPalette.mint.tileColor)
                     }
-                    NavigationLink {
-                        HevyImportView()
-                    } label: {
+                    Button { importing = true } label: {
                         settingsRow("Import Hevy CSV", "square.and.arrow.down.fill", CardPalette.indigo.tileColor)
                     }
                     NavigationLink {
@@ -132,6 +152,7 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle("Settings")
+            .sheet(isPresented: $importing) { HevyImportView() }
             .closeButton(isVisible: !embedded)
             .toolbar {
                 if !embedded {
@@ -140,7 +161,6 @@ struct SettingsView: View {
                     }
                 }
             }
-        }
     }
 
     private func settingsRow(_ title: String, _ symbol: String, _ color: Color) -> some View {

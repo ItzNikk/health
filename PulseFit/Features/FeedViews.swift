@@ -123,17 +123,39 @@ struct WorkoutFeed: View {
 
 struct FeedView: View {
     @Environment(Router.self) private var router
+    @Query private var profiles: [Profile]
+    @Query private var workouts: [Workout]
+    @Query private var days: [HealthDay]
+    @AppStorage(HomeSection.key) private var sections = HomeSection.standard
 
     var body: some View {
         NavigationStack {
-            ScrollView { WorkoutFeed() }
-                .pulseScreen()
-                .navigationTitle("Home")
-                .toolbar {
-                    Button("Health dashboard", systemImage: "heart") { router.tab = .dashboard }
-                    Button("Coach", systemImage: "sparkles") { router.tab = .coach }
-                    Button("Search", systemImage: "magnifyingglass") { router.tab = .search }
+            ScrollView {
+                LazyVStack(spacing: 12) {
+                    ForEach(HomeSection.list(sections)) { section in
+                        switch section {
+                        case .greeting:
+                            let today = days.first { Calendar.current.isDateInToday($0.date) }
+                            GreetingHeroCard(name: profiles.first?.name ?? "", streak: Analytics.streak(workouts.map(\.date)),
+                                             steps: max(today?.steps ?? 0, Double(StepsService.shared.steps ?? 0)),
+                                             stepGoal: profiles.first?.stepGoal ?? 8000,
+                                             sleepHours: today?.sleepHours ?? 0)
+                                .padding(.horizontal, 16)
+                        case .steps: StepsCard().padding(.horizontal, 16)
+                        case .week: WeekCard().padding(.horizontal, 16)
+                        case .workouts: WorkoutFeed()
+                        }
+                    }
                 }
+                .padding(.vertical, 8)
+            }
+            .pulseScreen()
+            .navigationTitle("Home")
+            .toolbar {
+                NavigationLink { CustomizeHomeView() } label: { Label("Customize", systemImage: "slider.horizontal.3") }
+                Button("Health dashboard", systemImage: "heart") { router.tab = .dashboard }
+                Button("Coach", systemImage: "sparkles") { router.tab = .coach }
+            }
         }
     }
 }
@@ -209,7 +231,7 @@ struct ProfileView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 Button("Import Hevy", systemImage: "square.and.arrow.down") { importing = true }
-                Button("Settings", systemImage: "gearshape") { router.tab = .settings }
+                NavigationLink { SettingsView(embedded: true) } label: { Label("Settings", systemImage: "gearshape") }
             }
             .sheet(isPresented: $importing) { HevyImportView() }
         }

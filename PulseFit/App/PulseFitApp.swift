@@ -26,7 +26,8 @@ struct RootView: View {
     @Environment(\.scenePhase) private var phase
     @Query private var profiles: [Profile]
     @AppStorage("appearance") private var appearance = "system"
-    @AppStorage("accent") private var accent = AccentChoice.coral.rawValue
+    @AppStorage("fontStyle") private var font = "system"
+    @AppStorage("accent") private var accent = AccentChoice.ocean.rawValue
     @AppStorage("faceLock") private var faceLock = false
     @State private var unlocked = false
     @State private var router = Router()
@@ -48,7 +49,8 @@ struct RootView: View {
         }
         .animation(.smooth(duration: 0.35), value: profiles.first?.onboarded == true)
         .environment(router)
-        .tint(Color.brand)
+        .tint(AccentChoice(rawValue: accent)?.color ?? .brand)
+        .fontDesign(AppFont.design(font))
         .preferredColorScheme(appearance == "light" ? .light : appearance == "dark" ? .dark : nil)
         .overlay {
             if faceLock && (!unlocked || phase != .active) {
@@ -132,7 +134,7 @@ struct LockView: View {
 }
 
 enum AppTab: Hashable { case home, workouts, profile, insights, coach, settings, search, dashboard
-    var isTab: Bool { [.home, .workouts, .profile].contains(self) }
+    var isTab: Bool { [.home, .workouts, .profile, .search].contains(self) }
 }
 
 extension AppTab: Identifiable {
@@ -151,9 +153,10 @@ struct MainTabs: View {
     var body: some View {
         @Bindable var router = router
         TabView(selection: $router.tab) {
-            Tab("Home", systemImage: "house", value: AppTab.home) { FeedView() }
-            Tab("Workout", systemImage: "dumbbell", value: AppTab.workouts) { WorkoutsView() }
-            Tab("Profile", systemImage: "person", value: AppTab.profile) { ProfileView() }
+            Tab("Home", systemImage: "house", value: AppTab.home) { FeedView().modifier(ResumeBar()) }
+            Tab("Workout", systemImage: "dumbbell", value: AppTab.workouts) { WorkoutsView().modifier(ResumeBar()) }
+            Tab("Profile", systemImage: "person", value: AppTab.profile) { ProfileView().modifier(ResumeBar()) }
+            Tab("Search", systemImage: "magnifyingglass", value: AppTab.search, role: .search) { GlobalSearchView() }
         }
         .tabBarMinimizeBehavior(.never)
         // Anything that is not one of the three tabs opens as a sheet.
@@ -168,12 +171,22 @@ struct MainTabs: View {
                 case .insights: InsightsView()
                 case .coach: CoachView()
                 case .settings: SettingsView()
-                case .search: GlobalSearchView()
                 default: HomeView()
                 }
             }
             .presentationDragIndicator(.visible)
         }
         .sensoryFeedback(.selection, trigger: router.tab)
+    }
+}
+
+enum AppFont {
+    static func design(_ raw: String) -> Font.Design {
+        switch raw {
+        case "rounded": .rounded
+        case "serif": .serif
+        case "mono": .monospaced
+        default: .default
+        }
     }
 }

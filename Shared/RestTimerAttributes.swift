@@ -8,6 +8,7 @@ struct RestTimerAttributes: ActivityAttributes {
         var endTime: Date
         var exerciseName: String
         var totalSeconds: Int
+        var startedAt: Date?
     }
 
     var workoutName: String

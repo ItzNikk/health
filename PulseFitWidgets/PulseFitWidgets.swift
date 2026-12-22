@@ -307,7 +307,7 @@ struct RestTimerLiveActivity: Widget {
                             Image(systemName: "timer")
                                 .font(.caption2.bold())
                                 .foregroundStyle(WidgetPalette.coral)
-                            Text("REST TIMER")
+                            Text(context.state.endTime > .now && !context.isStale ? "REST" : "WORKOUT")
                                 .font(.system(size: 10, weight: .bold))
                                 .tracking(0.8)
                                 .foregroundStyle(WidgetPalette.coral)
@@ -322,7 +322,7 @@ struct RestTimerLiveActivity: Widget {
                             .lineLimit(1)
                     }
                     Spacer()
-                    Text(timerInterval: range, countsDown: true)
+                    clock(context.state, resting: !context.isStale)
                         .font(.system(size: 32, weight: .bold, design: .rounded).monospacedDigit())
                         .foregroundStyle(.white)
                         .multilineTextAlignment(.trailing)
@@ -340,7 +340,7 @@ struct RestTimerLiveActivity: Widget {
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Label("Rest", systemImage: "timer")
+                        Label(context.state.endTime > .now && !context.isStale ? "Rest" : "Workout", systemImage: "timer")
                             .font(.caption2.bold())
                             .foregroundStyle(WidgetPalette.coral)
                         Text(context.state.exerciseName.isEmpty ? "Next Set" : context.state.exerciseName)
@@ -350,7 +350,7 @@ struct RestTimerLiveActivity: Widget {
                     }
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    Text(timerInterval: range, countsDown: true)
+                    clock(context.state, resting: !context.isStale)
                         .font(.title2.bold().monospacedDigit())
                         .foregroundStyle(WidgetPalette.coral)
                         .multilineTextAlignment(.trailing)
@@ -373,7 +373,7 @@ struct RestTimerLiveActivity: Widget {
                     .font(.caption.bold())
                     .foregroundStyle(WidgetPalette.coral)
             } compactTrailing: {
-                Text(timerInterval: range, countsDown: true)
+                clock(context.state, resting: !context.isStale)
                     .font(.caption.bold().monospacedDigit())
                     .foregroundStyle(.white)
                     .multilineTextAlignment(.trailing)
@@ -385,6 +385,14 @@ struct RestTimerLiveActivity: Widget {
                     .foregroundStyle(WidgetPalette.coral)
             }
             .keylineTint(WidgetPalette.coral)
+        }
+    }
+
+    @ViewBuilder private func clock(_ state: RestTimerAttributes.ContentState, resting: Bool) -> some View {
+        if resting && state.endTime > .now {
+            Text(timerInterval: timerRange(for: state), countsDown: true)
+        } else {
+            Text(state.startedAt ?? .now, style: .timer)
         }
     }
 

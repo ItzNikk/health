@@ -54,7 +54,9 @@ extension Color {
 
     // MARK: Status & Semantic Roles (WCAG AA ≥ 4.5:1 contrast on light & dark surfaces)
 
-    static let brand = Color.adaptive(light: 0x0A6CFF, dark: 0x2F8CFF)
+    static var brand: Color {
+        (AccentChoice(rawValue: UserDefaults.standard.string(forKey: "accent") ?? "") ?? .ocean).color
+    }
     static let success = Color.adaptive(light: 0x047857, dark: 0x34D399)
     static let warning = Color.adaptive(light: 0xC2410C, dark: 0xFF7A45)
     static let info = Color.adaptive(light: 0x0369A1, dark: 0x38BDF8)
@@ -90,7 +92,7 @@ enum AccentChoice: String, CaseIterable, Identifiable {
         case .coral: .adaptive(light: 0xC2410C, dark: 0xFF7A45)
         case .emerald: .adaptive(light: 0x047857, dark: 0x34D399)
         case .indigo: .adaptive(light: 0x4F46E5, dark: 0x818CF8)
-        case .ocean: .adaptive(light: 0x0369A1, dark: 0x38BDF8)
+        case .ocean: .adaptive(light: 0x0A6CFF, dark: 0x2F8CFF)
         case .berry: .adaptive(light: 0xBE123C, dark: 0xFB7185)
         }
     }

@@ -20,11 +20,16 @@ struct SavedWorkout: Codable, Equatable {
         guard let data = try? Data(contentsOf: url) else { return nil }
         return try? JSONDecoder().decode(SavedWorkout.self, from: data)
     }
-    func store() {
+    @MainActor func store() {
+        ActiveWorkout.shared.current = self
         try? FileManager.default.createDirectory(at: URL.applicationSupportDirectory, withIntermediateDirectories: true)
         try? JSONEncoder().encode(self).write(to: Self.url, options: .atomic)
     }
-    static func clear() { try? FileManager.default.removeItem(at: url) }
+    @MainActor static func clear() {
+        try? FileManager.default.removeItem(at: url)
+        ActiveWorkout.shared.current = nil
+        RestTimerService.shared.endWorkout()
+    }
 }
 
 // MARK: - Shared Helpers
@@ -121,7 +126,7 @@ struct WorkoutsView: View {
     @State private var day = Date.now
     @State private var filterByDay = false
     @State private var confirmDiscardDraft = false
-    @State private var savedDraft: SavedWorkout?
+    private var savedDraft: SavedWorkout? { ActiveWorkout.shared.current }
     @State private var pulse = false
 
     private var units: Units { Units(metric: profiles.first?.metric ?? true) }
@@ -153,7 +158,7 @@ struct WorkoutsView: View {
             }
             .pulseScreen()
             .navigationTitle("Workout")
-            .fullScreenCover(item: $draft, onDismiss: { savedDraft = SavedWorkout.load() }) {
+            .sheet(item: $draft) {
                 WorkoutEditor(routine: $0.routine)
             }
             .sheet(item: $editing) { RoutineEditor(routine: $0) }
@@ -163,13 +168,11 @@ struct WorkoutsView: View {
                 Button("Discard Workout", role: .destructive) {
                     SavedWorkout.clear()
                     RestTimerService.shared.skip()
-                    withAnimation(.smooth(duration: 0.2)) { savedDraft = nil }
                 }
             } message: {
                 Text("Any unsaved sets and notes from this in-progress session will be permanently lost.")
             }
             .onAppear {
-                savedDraft = SavedWorkout.load()
                 guard !reduceMotion else { return }
                 withAnimation(.easeInOut(duration: 1.8).repeatForever(autoreverses: true)) {
                     pulse = true
@@ -725,7 +728,8 @@ struct WorkoutEditor: View {
     @State private var showSessionDetails = false
     @State private var picking = false
     @State private var confirmDiscard = false
-    @State private var defaultRestSeconds = 90
+    @AppStorage("defaultRest") private var defaultRestSeconds = 90
+    @AppStorage("autoRest") private var autoRest = true
     @State private var setChecks = 0
     @State private var prTrigger = 0
     @State private var detail: ExerciseRef?
@@ -858,11 +862,15 @@ struct WorkoutEditor: View {
             } message: {
                 Text("Any unsaved sets and notes from this session will be lost.")
             }
-            .interactiveDismissDisabled()
+            .presentationDragIndicator(.visible)
             .sensoryFeedback(.impact(flexibility: .soft), trigger: setChecks)
             .sensoryFeedback(.success, trigger: prTrigger)
             .onChange(of: snapshot) { _, new in new.store() }
             .onAppear {
+                defer {
+                    snapshot.store()
+                    timer.startWorkout(name: name, started: started)
+                }
                 if let s = SavedWorkout.load() {
                     (name, kind, date, started) = (s.name, s.kind, s.date, s.started)
                     (minutes, distance, calories, notes) = (s.minutes, s.distance, s.calories, s.notes)
@@ -961,7 +969,7 @@ struct WorkoutEditor: View {
                 SetRow(set: $set, type: .of(exValue.name), number: workingNums[index], previous: prevText, isPR: isPR, units: units) {
                     if set.done {
                         if Analytics.isPR(set: set, exerciseName: exValue.name, history: history) { prTrigger += 1 } else { setChecks += 1 }
-                        timer.start(seconds: restForExercise, exerciseName: exValue.name, workoutName: name.isEmpty ? "Workout" : name)
+                        if autoRest { timer.start(seconds: restForExercise, exerciseName: exValue.name, workoutName: name.isEmpty ? "Workout" : name) }
                     } else {
                         setChecks += 1
                     }
