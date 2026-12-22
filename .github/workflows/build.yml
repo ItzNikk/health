@@ -9,18 +9,21 @@ permissions:
   contents: write
 
 jobs:
-  ipa:
-    # Xcode 27 / iOS 27 SDK runner image.
+  build-test-release:
     runs-on: xcode-27
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - name: Show Xcode
-        run: xcodebuild -version
       - name: Generate project
         run: |
+          xcodebuild -version
           brew install xcodegen
           xcodegen generate
+      - name: Run tests
+        run: |
+          set -o pipefail
+          ID=$(xcrun simctl list devices available | grep -m1 'iPhone' | grep -oE '[0-9A-F-]{36}')
+          xcodebuild test -project PulseFit.xcodeproj -scheme PulseFit -destination "id=$ID" CODE_SIGNING_ALLOWED=NO 2>&1 | tee test.log
       - name: Archive (unsigned)
         run: |
           set -o pipefail
@@ -32,7 +35,6 @@ jobs:
         run: |
           mkdir -p out/Payload
           cp -R build/PulseFit.xcarchive/Products/Applications/PulseFit.app out/Payload/
-          # Ad-hoc signature that carries the entitlements for the sideloading tool to read.
           codesign --force --sign - --entitlements Generated/PulseFit.entitlements out/Payload/PulseFit.app
           (cd out && zip -qry PulseFit.ipa Payload)
       - uses: actions/upload-artifact@v4
@@ -46,31 +48,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           V="1.0.$GITHUB_RUN_NUMBER"
-          # Re-running a build replaces the file on the same release.
           gh release upload "v$V" out/PulseFit.ipa --clobber || \
             gh release create "v$V" out/PulseFit.ipa --target "$GITHUB_SHA" --title "PulseFit $V" --generate-notes
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: build-log
-          path: build.log
-
-  tests:
-    runs-on: xcode-27
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-      - name: Generate project
-        run: |
-          brew install xcodegen
-          xcodegen generate
-      - name: Run tests
-        run: |
-          set -o pipefail
-          ID=$(xcrun simctl list devices available | grep -m1 'iPhone' | grep -oE '[0-9A-F-]{36}')
-          xcodebuild test -project PulseFit.xcodeproj -scheme PulseFit -destination "id=$ID" CODE_SIGNING_ALLOWED=NO 2>&1 | tee test.log
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: test-log
-          path: test.log
+          name: logs
+          path: "*.log"
