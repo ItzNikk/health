@@ -75,26 +75,193 @@ struct MuscleStatsView: View {
                 }
             } else if muscles.isEmpty {
                 ContentUnavailableView("No Sets In This Period", systemImage: "chart.bar")
+            } else if mode == .compare {
+                let currentHex = hexBuckets(from: current)
+                let previousHex = hexBuckets(from: previous)
+                Section {
+                    MuscleHexagonChart(current: currentHex, previous: previousHex)
+                        .frame(height: 310)
+                        .listRowInsets(EdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 12))
+                }
+                Section("By muscle group") {
+                    ForEach(muscles, id: \.self) { muscle in
+                        HStack {
+                            Text(muscle)
+                            Spacer()
+                            if let prev = previous[muscle], prev > 0 {
+                                Text("prev \(prev)")
+                                    .font(.caption)
+                                    .foregroundStyle(Color.inkSecondary)
+                            }
+                            Text("\(current[muscle] ?? 0) sets")
+                                .font(.subheadline.weight(.semibold).monospacedDigit())
+                        }
+                    }
+                }
             } else {
                 Chart {
                     ForEach(muscles, id: \.self) { muscle in
                         BarMark(x: .value("Sets", current[muscle] ?? 0), y: .value("Muscle", muscle))
-                            .position(by: .value("Period", "Current"))
-                            .foregroundStyle(by: .value("Period", "Current"))
-                        if mode == .compare {
-                            BarMark(x: .value("Sets", previous[muscle] ?? 0), y: .value("Muscle", muscle))
-                                .position(by: .value("Period", "Previous"))
-                                .foregroundStyle(by: .value("Period", "Previous"))
-                        }
+                            .foregroundStyle(Color.brand)
                     }
                 }
-                .frame(height: CGFloat(muscles.count) * (mode == .compare ? 48 : 32) + 50)
+                .frame(height: CGFloat(muscles.count) * 32 + 50)
                 ForEach(muscles, id: \.self) { LabeledContent($0, value: "\(current[$0] ?? 0) sets") }
             }
         }
         .pulseScreen()
         .navigationTitle(mode == .sets ? "Sets per muscle" : "Muscle distribution")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func hexBuckets(from raw: [String: Int]) -> [String: Int] {
+        var result: [String: Int] = [
+            "Chest": 0, "Back": 0, "Shoulders": 0, "Arms": 0, "Core": 0, "Legs": 0
+        ]
+        for (muscle, sets) in raw {
+            let m = muscle.lowercased()
+            if m.contains("chest") {
+                result["Chest", default: 0] += sets
+            } else if m.contains("back") || m.contains("lat") || m.contains("trap") {
+                result["Back", default: 0] += sets
+            } else if m.contains("shoulder") || m.contains("delt") {
+                result["Shoulders", default: 0] += sets
+            } else if m.contains("bicep") || m.contains("tricep") || m.contains("arm") || m.contains("forearm") {
+                result["Arms", default: 0] += sets
+            } else if m.contains("core") || m.contains("ab") || m.contains("oblique") {
+                result["Core", default: 0] += sets
+            } else if m.contains("leg") || m.contains("quad") || m.contains("hamstring") || m.contains("glute") || m.contains("calf") || m.contains("calves") {
+                result["Legs", default: 0] += sets
+            }
+        }
+        return result
+    }
+}
+
+/// Hevy-style hexagonal radar chart comparing current vs previous period muscle distribution.
+struct MuscleHexagonChart: View {
+    let current: [String: Int]
+    let previous: [String: Int]
+
+    private let axes = ["Chest", "Back", "Shoulders", "Arms", "Core", "Legs"]
+
+    var body: some View {
+        let maxVal = max(
+            axes.map { current[$0] ?? 0 }.max() ?? 0,
+            axes.map { previous[$0] ?? 0 }.max() ?? 0,
+            1
+        )
+        VStack(spacing: 14) {
+            GeometryReader { geo in
+                let size = min(geo.size.width, geo.size.height)
+                let center = CGPoint(x: geo.size.width / 2, y: geo.size.height / 2)
+                let radius = size * 0.34
+
+                ZStack {
+                    // Concentric hexagonal grid rings
+                    ForEach([0.25, 0.5, 0.75, 1.0], id: \.self) { level in
+                        polygonPath(center: center, radius: radius * level, ratios: Array(repeating: 1.0, count: 6))
+                            .stroke(Color.cardBorder.opacity(level == 1.0 ? 0.9 : 0.45), lineWidth: 1)
+                    }
+
+                    // Radial spokes
+                    ForEach(0..<6, id: \.self) { i in
+                        let pt = vertex(center: center, radius: radius, index: i, count: 6)
+                        Path { p in
+                            p.move(to: center)
+                            p.addLine(to: pt)
+                        }
+                        .stroke(Color.cardBorder.opacity(0.4), lineWidth: 1)
+                    }
+
+                    // Previous period overlay polygon
+                    let prevRatios = axes.map { Double(previous[$0] ?? 0) / Double(maxVal) }
+                    if prevRatios.contains(where: { $0 > 0 }) {
+                        let prevPath = polygonPath(center: center, radius: radius, ratios: prevRatios)
+                        prevPath.fill(Color.inkSecondary.opacity(0.14))
+                        prevPath.stroke(Color.inkSecondary.opacity(0.65), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                    }
+
+                    // Current period bright polygon
+                    let currRatios = axes.map { Double(current[$0] ?? 0) / Double(maxVal) }
+                    let currPath = polygonPath(center: center, radius: radius, ratios: currRatios)
+                    currPath.fill(Color.brand.opacity(0.28))
+                    currPath.stroke(Color.brand, lineWidth: 2.2)
+
+                    // Vertex dots for current period
+                    ForEach(0..<6, id: \.self) { i in
+                        let ratio = max(currRatios[i], 0.0)
+                        if ratio > 0 {
+                            let pt = vertex(center: center, radius: radius * ratio, index: i, count: 6)
+                            Circle()
+                                .fill(Color.brand)
+                                .frame(width: 7, height: 7)
+                                .overlay(Circle().stroke(Color.surface, lineWidth: 1.5))
+                                .position(pt)
+                        }
+                    }
+
+                    // Axis labels + set counts
+                    ForEach(0..<6, id: \.self) { i in
+                        let labelPt = vertex(center: center, radius: radius + 30, index: i, count: 6)
+                        let axis = axes[i]
+                        VStack(spacing: 1) {
+                            Text(axis)
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(Color.ink)
+                            Text("\(current[axis] ?? 0)")
+                                .font(.system(size: 10, weight: .bold).monospacedDigit())
+                                .foregroundStyle(Color.brand)
+                        }
+                        .position(labelPt)
+                    }
+                }
+            }
+
+            HStack(spacing: 18) {
+                legendItem(color: .brand, label: "Current", dashed: false)
+                legendItem(color: .inkSecondary, label: "Previous", dashed: true)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Muscle distribution hexagon chart. " + axes.map { "\($0): \(current[$0] ?? 0) sets" }.joined(separator: ", "))
+    }
+
+    private func legendItem(color: Color, label: String, dashed: Bool) -> some View {
+        HStack(spacing: 6) {
+            if dashed {
+                Rectangle()
+                    .stroke(color, style: StrokeStyle(lineWidth: 2, dash: [3, 2]))
+                    .frame(width: 14, height: 2)
+            } else {
+                Capsule().fill(color).frame(width: 14, height: 4)
+            }
+            Text(label)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(Color.inkSecondary)
+        }
+    }
+
+    private func vertex(center: CGPoint, radius: CGFloat, index: Int, count: Int) -> CGPoint {
+        let angle = (Double(index) / Double(count)) * 2.0 * .pi - (.pi / 2.0)
+        return CGPoint(
+            x: center.x + CGFloat(cos(angle)) * radius,
+            y: center.y + CGFloat(sin(angle)) * radius
+        )
+    }
+
+    private func polygonPath(center: CGPoint, radius: CGFloat, ratios: [Double]) -> Path {
+        var path = Path()
+        for (i, ratio) in ratios.enumerated() {
+            let pt = vertex(center: center, radius: radius * CGFloat(max(ratio, 0)), index: i, count: ratios.count)
+            if i == 0 {
+                path.move(to: pt)
+            } else {
+                path.addLine(to: pt)
+            }
+        }
+        path.closeSubpath()
+        return path
     }
 }
 

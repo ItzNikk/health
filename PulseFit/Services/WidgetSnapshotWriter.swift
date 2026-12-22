@@ -11,10 +11,14 @@ enum WidgetSnapshotWriter {
         let latestWeight = context.all(WeightEntry.self).max { $0.date < $1.date }
         let weekStart = Date.now.addingTimeInterval(-7 * Analytics.day)
 
+        let liveSteps = Double(StepsService.shared.steps ?? 0)
+        let steps = max(todayHealth?.steps ?? 0, liveSteps)
+
         let snapshot = WidgetSnapshot(
             updatedAt: .now,
-            steps: todayHealth?.steps ?? 0,
+            steps: steps,
             stepGoal: profile?.stepGoal ?? 8000,
+            calories: todayHealth?.activeKcal ?? 0,
             weightKg: latestWeight?.kg ?? 0,
             goalWeightKg: profile?.goalWeightKg ?? 0,
             metric: profile?.metric ?? true,

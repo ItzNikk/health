@@ -5,9 +5,21 @@ struct CoachView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Query(sort: \ChatThread.created, order: .reverse) private var threads: [ChatThread]
+    @Query(sort: \Workout.date, order: .reverse) private var workouts: [Workout]
+    @Query private var healthDays: [HealthDay]
     @State private var path: [UUID] = []
+    @State private var pendingPrompt: String?
     @State private var settings = false
     @State private var sparklePulse = false
+
+    private var quickPrompts: [(label: String, prompt: String, symbol: String, color: Color)] {
+        [
+            ("Recovery Check", "How is my recovery right now based on my sleep and recent workouts?", "heart.fill", CardPalette.health.tileColor),
+            ("Next Workout", "Suggest my next workout session based on what I trained recently.", "dumbbell.fill", CardPalette.sunset.tileColor),
+            ("Plateau Check", "Am I plateauing on any lifts or body weight trends?", "chart.line.uptrend.xyaxis", CardPalette.lavender.tileColor),
+            ("Weekly Review", "Give me an honest review of my last 7 days of training and activity.", "calendar", CardPalette.ocean.tileColor)
+        ]
+    }
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -16,13 +28,19 @@ struct CoachView: View {
                     heroCard
                         .staggeredAppear(index: 0)
 
+                    liveInsightsCard
+                        .staggeredAppear(index: 1)
+
+                    quickActionsGrid
+                        .staggeredAppear(index: 2)
+
                     VStack(alignment: .leading, spacing: 10) {
                         SectionHeading("Conversations", symbol: "bubble.left.and.bubble.right.fill", color: CardPalette.lavender.tileColor)
                         if threads.isEmpty {
                             ContentUnavailableView(
                                 "No Chats Yet",
                                 systemImage: "sparkles",
-                                description: Text("Start a conversation to review your trends, build routines, or analyze recovery.")
+                                description: Text("Tap a prompt above or start a new conversation.")
                             )
                         } else {
                             ForEach(threads) { thread in
@@ -64,7 +82,7 @@ struct CoachView: View {
                         }
                     }
                     .colorfulCard(.neutral)
-                    .staggeredAppear(index: 1)
+                    .staggeredAppear(index: 3)
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
@@ -82,7 +100,8 @@ struct CoachView: View {
             .sheet(isPresented: $settings) { CoachSettingsView() }
             .navigationDestination(for: UUID.self) { id in
                 if let thread = threads.first(where: { $0.id == id }) {
-                    ChatView(thread: thread)
+                    ChatView(thread: thread, initialPrompt: pendingPrompt)
+                        .onAppear { pendingPrompt = nil }
                 }
             }
             .onAppear {
@@ -95,66 +114,160 @@ struct CoachView: View {
     }
 
     private var heroCard: some View {
-        let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
         let current = CoachSettings.current
         let status = current.provider == .onDevice
             ? CoachService.onDeviceStatus
-            : (current.consent && !current.model.isEmpty ? (true, "\(current.provider.rawValue) · \(current.model)") : (false, "Finish setup in Coach Settings"))
-        return VStack(alignment: .leading, spacing: 14) {
-            AdaptiveStack(alignment: .leading, spacing: 12) {
-                Image(systemName: "sparkles")
-                    .font(.symbolHero)
-                    .foregroundStyle(.white)
-                    .symbolEffect(.pulse, isActive: sparklePulse && !reduceMotion)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Your Private Coach")
-                        .font(.detailTitle)
-                        .foregroundStyle(.white)
-                    Text("Grounded only in your logged workouts, weight, and Apple Health trends.")
+            : (current.consent && !current.model.isEmpty ? (true, "\(current.provider.rawValue) · \(current.model)") : (false, "Set up in Coach Settings"))
+        let weekCount = workouts.filter { $0.date > Date.now.addingTimeInterval(-7 * Analytics.day) }.count
+        let streak = Analytics.streak(workouts.map(\.date))
+        let latestSleep = healthDays.sorted { $0.date > $1.date }.first?.sleepHours ?? 0
+
+        return VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .top, spacing: 12) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(Color.brand.opacity(0.18))
+                        .frame(width: 48, height: 48)
+                    Image(systemName: "sparkles")
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(Color.brand)
+                        .symbolEffect(.pulse, isActive: sparklePulse && !reduceMotion)
+                }
+                .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("PulseFit Coach")
+                        .font(.sectionTitle)
+                        .foregroundStyle(Color.ink)
+                    Text("Private analysis grounded in your real training & health data.")
                         .font(.cardDetail)
-                        .foregroundStyle(Color.white.opacity(0.92))
+                        .foregroundStyle(Color.inkSecondary)
                 }
             }
-            HStack(spacing: 6) {
-                Image(systemName: status.0 ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
-                    .font(.caption2)
-                Text(status.1)
-                    .font(.badge)
-                    .lineLimit(1)
-            }
-            .foregroundStyle(.white)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .background(Color.black.opacity(0.22), in: .capsule)
 
-            Button(action: start) {
-                Label("New Conversation", systemImage: "plus.bubble.fill")
-                    .font(.buttonLabel)
-                    .frame(maxWidth: .infinity, minHeight: 44)
+            // Live context snapshot pills
+            HStack(spacing: 8) {
+                contextStat(value: "\(weekCount)", label: "7d workouts")
+                contextStat(value: streak > 0 ? "\(streak)d" : "—", label: "Streak")
+                contextStat(value: latestSleep > 0 ? "\(latestSleep.clean)h" : "—", label: "Sleep")
             }
-            .buttonStyle(.borderedProminent)
-            .tint(.white)
-            .foregroundStyle(Color(hex: 0x4C1D95))
+
+            HStack(spacing: 10) {
+                HStack(spacing: 5) {
+                    Circle()
+                        .fill(status.0 ? Color.success : Color.warning)
+                        .frame(width: 7, height: 7)
+                    Text(status.1)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(Color.inkSecondary)
+                        .lineLimit(1)
+                }
+                Spacer()
+                Button(action: { start() }) {
+                    Label("New Chat", systemImage: "plus")
+                        .font(.subheadline.weight(.semibold))
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.brand)
+                .controlSize(.small)
+            }
         }
-        .padding(20)
+        .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             LinearGradient(
-                colors: [Color(hex: 0x4F46E5), Color(hex: 0x7C3AED), Color(hex: 0xEC4899)],
+                colors: [Color.surface, Color.elevatedSurface],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             ),
             in: shape
         )
-        .overlay(shape.strokeBorder(Color.white.opacity(0.24), lineWidth: 1))
-        .shadow(color: Color(hex: 0x6D28D9).opacity(0.26), radius: 16, x: 0, y: 8)
+        .overlay(shape.strokeBorder(Color.brand.opacity(0.28), lineWidth: 1))
     }
 
-    private func start() {
+    private func contextStat(value: String, label: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(value)
+                .font(.headline.weight(.bold).monospacedDigit())
+                .foregroundStyle(Color.ink)
+            Text(label)
+                .font(.caption2)
+                .foregroundStyle(Color.inkSecondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(Color.canvas.opacity(0.55), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    @ViewBuilder
+    private var liveInsightsCard: some View {
+        let insights = CoachService.quickInsights(context: context)
+        if !insights.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                SectionHeading("Live Insights", symbol: "bolt.fill", color: CardPalette.solar.tileColor)
+                ForEach(insights.prefix(3), id: \.self) { insight in
+                    Button {
+                        start(with: "Tell me more about this insight and what I should do next: \(insight)")
+                    } label: {
+                        HStack(alignment: .top, spacing: 10) {
+                            Image(systemName: "sparkle")
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(Color.warning)
+                                .padding(.top, 2)
+                                .accessibilityHidden(true)
+                            Text(insight)
+                                .font(.cardDetail)
+                                .foregroundStyle(Color.ink)
+                                .multilineTextAlignment(.leading)
+                            Spacer(minLength: 4)
+                            Image(systemName: "arrow.up.right")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(Color.inkSecondary)
+                        }
+                        .padding(12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color.elevatedSurface.opacity(0.85), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .colorfulCard(.neutral)
+        }
+    }
+
+    private var quickActionsGrid: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionHeading("Ask Quickly", symbol: "wand.and.stars", color: CardPalette.ocean.tileColor)
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                ForEach(quickPrompts, id: \.label) { item in
+                    Button {
+                        start(with: item.prompt)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 8) {
+                            IconTile(systemImage: item.symbol, color: item.color, size: 30)
+                            Text(item.label)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Color.ink)
+                                .lineLimit(1)
+                        }
+                        .padding(12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.cardBorder, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    private func start(with prompt: String? = nil) {
         let thread = ChatThread()
         context.insert(thread)
         try? context.save()
+        pendingPrompt = prompt
         path = [thread.id]
     }
 
@@ -170,8 +283,10 @@ struct ChatView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Query(sort: \ChatMessage.date) private var allMessages: [ChatMessage]
     let thread: ChatThread
+    var initialPrompt: String? = nil
 
     @State private var input = ""
+    @State private var didSendInitialPrompt = false
     @State private var busy = false
     @State private var error = ""
     @State private var preview: String?
@@ -265,6 +380,12 @@ struct ChatView: View {
         .defaultScrollAnchor(.bottom)
         .scrollPosition($position)
         .scrollDismissesKeyboard(.never)
+        .task {
+            if !didSendInitialPrompt, messages.isEmpty, let initialPrompt, !initialPrompt.isEmpty {
+                didSendInitialPrompt = true
+                send(initialPrompt)
+            }
+        }
         .simultaneousGesture(TapGesture().onEnded { isComposerFocused = false })
         .onScrollGeometryChange(for: Bool.self) { geometry in
             let maxOffset = geometry.contentSize.height - geometry.containerSize.height - geometry.contentInsets.top

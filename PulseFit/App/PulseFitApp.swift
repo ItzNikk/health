@@ -30,6 +30,7 @@ struct RootView: View {
     @AppStorage("accent") private var accent = AccentChoice.ocean.rawValue
     @AppStorage("faceLock") private var faceLock = false
     @State private var unlocked = false
+    @State private var showOpeningQuote = false
     @State private var router = Router()
 
     private var activeAccent: AccentChoice {
@@ -56,9 +57,15 @@ struct RootView: View {
             if faceLock && (!unlocked || phase != .active) {
                 LockView { Task { await unlock() } }
                     .transition(.opacity)
+            } else if showOpeningQuote && profiles.first?.onboarded == true {
+                DailyQuoteOpeningView(quote: DailyQuotes.today()) {
+                    withAnimation(.easeOut(duration: 0.35)) { showOpeningQuote = false }
+                }
+                .transition(.opacity)
             }
         }
         .animation(.smooth(duration: 0.25), value: unlocked)
+        .animation(.easeOut(duration: 0.35), value: showOpeningQuote)
         .task {
             #if DEBUG
             SimulatorSeed.seedIfRequested(context: context)
@@ -66,12 +73,24 @@ struct RootView: View {
             ExerciseRename.run(context)
             if profiles.first?.onboarded == true {
                 StepsService.shared.start()
+                WidgetSnapshotWriter.write(context: context)
+                showOpeningQuote = true
+                Task {
+                    await HealthService.shared.syncIfEnabled(context: context)
+                    await GoogleHealth.autoSyncIfNeeded(context: context)
+                    WidgetSnapshotWriter.write(context: context)
+                }
+                Task {
+                    try? await Task.sleep(for: .seconds(2.8))
+                    withAnimation(.easeOut(duration: 0.45)) { showOpeningQuote = false }
+                }
             }
             if faceLock { await unlock() }
         }
         .onChange(of: profiles.first?.onboarded == true) { _, ready in
             if ready {
                 StepsService.shared.start()
+                WidgetSnapshotWriter.write(context: context)
             }
         }
         .onChange(of: phase) { _, newPhase in
@@ -80,7 +99,7 @@ struct RootView: View {
                 StepsService.shared.start()
                 Task {
                     await HealthService.shared.syncIfEnabled(context: context)
-                    try? await GoogleHealth.sync(context: context)
+                    await GoogleHealth.autoSyncIfNeeded(context: context)
                     GoalEngine.evaluate(context: context)
                     WidgetSnapshotWriter.write(context: context)
                     await CoachService.weeklyReviewIfDue(context: context)
@@ -207,5 +226,56 @@ enum AppFont {
         case "mono": .monospaced
         default: .default
         }
+    }
+}
+
+struct DailyQuoteOpeningView: View {
+    let quote: DailyQuote
+    let dismiss: () -> Void
+
+    var body: some View {
+        ZStack {
+            Color.canvas.opacity(0.96).ignoresSafeArea()
+            VStack(spacing: 22) {
+                Text(Date.now.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()).uppercased())
+                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                    .tracking(1.6)
+                    .foregroundStyle(Color.inkSecondary)
+
+                Rectangle()
+                    .fill(Color.cardBorder)
+                    .frame(width: 36, height: 1)
+
+                Text("“\(quote.text)”")
+                    .font(.system(size: 22, weight: .regular, design: .serif))
+                    .italic()
+                    .multilineTextAlignment(.center)
+                    .lineSpacing(6)
+                    .foregroundStyle(Color.ink)
+                    .padding(.horizontal, 32)
+
+                VStack(spacing: 6) {
+                    Text("— \(quote.author)")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(Color.inkSecondary)
+                    if quote.isGita {
+                        Text("BHAGAVAD GITA")
+                            .font(.system(size: 9, weight: .bold))
+                            .tracking(1.2)
+                            .foregroundStyle(Color.warning)
+                    }
+                }
+
+                Text("Tap anywhere to continue")
+                    .font(.caption)
+                    .foregroundStyle(Color.inkSecondary.opacity(0.55))
+                    .padding(.top, 20)
+            }
+        }
+        .contentShape(.rect)
+        .onTapGesture(perform: dismiss)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityHint("Tap to dismiss daily quote.")
     }
 }

@@ -8,6 +8,8 @@ struct HevyImportView: View {
     @Query(sort: \Workout.date, order: .reverse) private var existingWorkouts: [Workout]
 
     @State private var showFileImporter = false
+    @State private var showPasteSheet = false
+    @State private var pastedText = ""
     @State private var selectedFileName: String?
     @State private var preview: HevyImportPreview?
     @State private var errorMessage: String?
@@ -49,7 +51,7 @@ struct HevyImportView: View {
                 .padding(.bottom, 24)
             }
             .pulseScreen(mood: .night)
-            .navigationTitle("Import Hevy CSV")
+            .navigationTitle("Import Hevy")
             .navigationBarTitleDisplayMode(.inline)
             .closeButton()
             .safeAreaInset(edge: .bottom) {
@@ -64,6 +66,9 @@ struct HevyImportView: View {
             ) { result in
                 handleFileSelection(result)
             }
+            .sheet(isPresented: $showPasteSheet) {
+                pasteTextSheet
+            }
         }
     }
 
@@ -77,27 +82,40 @@ struct HevyImportView: View {
                     Text("Bring Your Hevy History")
                         .font(.sectionTitle)
                         .foregroundStyle(Color.ink)
-                    Text(selectedFileName ?? "Choose an exported Hevy .csv file to preview.")
+                    Text(selectedFileName ?? "Choose a Hevy .csv or .txt file, or paste shared text.")
                         .font(.cardDetail)
                         .foregroundStyle(Color.inkSecondary)
-                        .lineLimit(1)
+                        .lineLimit(2)
                         .truncationMode(.middle)
                 }
             }
 
-            Button {
-                showFileImporter = true
-            } label: {
-                Label(
-                    selectedFileName == nil ? "Choose CSV File" : "Choose Another File",
-                    systemImage: "doc.badge.plus"
-                )
-                .font(.buttonLabel)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 12)
+            HStack(spacing: 10) {
+                Button {
+                    showFileImporter = true
+                } label: {
+                    Label(
+                        selectedFileName == nil ? "Choose File" : "Another File",
+                        systemImage: "doc.badge.plus"
+                    )
+                    .font(.buttonLabel)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.info)
+
+                Button {
+                    showPasteSheet = true
+                } label: {
+                    Label("Paste Text", systemImage: "doc.on.clipboard")
+                        .font(.buttonLabel)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                }
+                .buttonStyle(.bordered)
+                .tint(.info)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(.info)
         }
         .colorfulCard(.indigo, cornerRadius: 24, padding: 18)
     }
@@ -364,13 +382,53 @@ struct HevyImportView: View {
 
             do {
                 let data = try Data(contentsOf: url)
-                guard let csv = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) else {
-                    errorMessage = "The file encoding is not supported. Please use a UTF-8 CSV file."
+                guard let content = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) else {
+                    errorMessage = "The file encoding is not supported. Please use a UTF-8 .csv or .txt file."
                     return
                 }
-                preview = try HevyImporter.preview(csv: csv, existingIDs: existingExternalIDs)
+                preview = try HevyImporter.previewAuto(input: content, existingIDs: existingExternalIDs)
             } catch {
                 errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    private var pasteTextSheet: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Paste a workout summary shared from Hevy (.txt or copied text).")
+                    .font(.note)
+                    .foregroundStyle(Color.inkSecondary)
+                TextEditor(text: $pastedText)
+                    .font(.caption.monospaced())
+                    .padding(8)
+                    .background(Color.elevatedSurface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .frame(minHeight: 240)
+                Spacer()
+            }
+            .padding(16)
+            .pulseScreen(mood: .night)
+            .navigationTitle("Paste Hevy Text")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { showPasteSheet = false }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Preview") {
+                        showPasteSheet = false
+                        errorMessage = nil
+                        importedCount = nil
+                        preview = nil
+                        selectedFileName = "Pasted text"
+                        do {
+                            preview = try HevyImporter.previewAuto(input: pastedText, existingIDs: existingExternalIDs)
+                        } catch {
+                            errorMessage = error.localizedDescription
+                        }
+                    }
+                    .disabled(pastedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
             }
         }
     }
@@ -380,6 +438,7 @@ struct HevyImportView: View {
         defer { isImporting = false }
         do {
             importedCount = try HevyImporter.importInto(context, preview: preview)
+            WidgetSnapshotWriter.write(context: context)
         } catch {
             errorMessage = error.localizedDescription
         }

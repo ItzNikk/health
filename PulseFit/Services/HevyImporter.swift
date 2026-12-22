@@ -82,6 +82,227 @@ enum HevyImporter {
 
     // MARK: Public API
 
+    /// Automatically detects whether `input` is a Hevy CSV export or a Hevy `.txt` share export.
+    static func previewAuto(input: String, existingIDs: Set<String>) throws -> HevyImportPreview {
+        let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            throw HevyImportError.emptyFile
+        }
+        let firstLine = trimmed.split(whereSeparator: \.isNewline).first.map(String.init)?.lowercased() ?? ""
+        if firstLine.contains("title") && firstLine.contains("exercise_title") && firstLine.contains(",") {
+            return try preview(csv: trimmed, existingIDs: existingIDs)
+        }
+        return try preview(text: trimmed, existingIDs: existingIDs)
+    }
+
+    /// Parses a Hevy plain-text (`.txt` / shared workout summary) export.
+    static func preview(text: String, existingIDs: Set<String>) throws -> HevyImportPreview {
+        let lines = text.components(separatedBy: .newlines)
+        var warnings: [String] = []
+        var workouts: [HevyParsedWorkout] = []
+        var seenExternalIDs = existingIDs
+        var skippedCount = 0
+
+        // Split multi-workout text files by divider lines ("---" or "===").
+        var blocks: [[String]] = []
+        var currentBlock: [String] = []
+        for rawLine in lines {
+            let t = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
+            if t.hasPrefix("---") || t.hasPrefix("===") {
+                if !currentBlock.isEmpty {
+                    blocks.append(currentBlock)
+                    currentBlock = []
+                }
+            } else if !t.lowercased().hasPrefix("logged with hevy") && !t.lowercased().hasPrefix("shared with hevy") && !t.lowercased().hasPrefix("https://hevy.com") {
+                currentBlock.append(t)
+            }
+        }
+        if !currentBlock.isEmpty {
+            blocks.append(currentBlock)
+        }
+
+        for block in blocks {
+            let nonEmpty = block.filter { !$0.isEmpty }
+            guard !nonEmpty.isEmpty else { continue }
+
+            var workoutTitle = nonEmpty[0]
+            var workoutDate: Date = .now
+            var workoutNotes: [String] = []
+            var exercises: [ExerciseLog] = []
+            var currentExerciseName: String?
+            var currentSets: [SetLog] = []
+            var currentNotes: [String] = []
+            var idx = 1
+
+            // Try to detect a date line right under the workout title.
+            if idx < nonEmpty.count, let parsed = parseFlexibleDate(nonEmpty[idx]) {
+                workoutDate = parsed
+                idx += 1
+            } else if let embeddedDate = parseFlexibleDate(workoutTitle) {
+                workoutDate = embeddedDate
+                workoutTitle = "Hevy Workout"
+            }
+
+            func flushExercise() {
+                guard let name = currentExerciseName, !currentSets.isEmpty else {
+                    currentExerciseName = nil
+                    currentSets = []
+                    currentNotes = []
+                    return
+                }
+                let log = ExerciseLog(
+                    name: name,
+                    muscle: inferredMuscle(for: name),
+                    sets: currentSets,
+                    notes: currentNotes.joined(separator: " ")
+                )
+                exercises.append(log)
+                currentExerciseName = nil
+                currentSets = []
+                currentNotes = []
+            }
+
+            while idx < nonEmpty.count {
+                let line = nonEmpty[idx]
+                idx += 1
+
+                if line.lowercased().hasPrefix("note:") || line.lowercased().hasPrefix("notes:") {
+                    let noteText = line.split(separator: ":", maxSplits: 1).dropFirst().joined().trimmingCharacters(in: .whitespaces)
+                    if currentExerciseName == nil {
+                        if !noteText.isEmpty { workoutNotes.append(noteText) }
+                    } else if !noteText.isEmpty {
+                        currentNotes.append(noteText)
+                    }
+                    continue
+                }
+
+                if let setLog = parseTextSet(line) {
+                    if currentExerciseName == nil {
+                        currentExerciseName = "Exercise"
+                    }
+                    currentSets.append(setLog)
+                    continue
+                }
+
+                // Skip metadata lines like "Duration: 52m" or "Volume: 4500 kg"
+                let lower = line.lowercased()
+                if lower.hasPrefix("duration:") || lower.hasPrefix("volume:") || lower.hasPrefix("sets:") || lower.hasPrefix("records:") {
+                    continue
+                }
+
+                flushExercise()
+                currentExerciseName = line
+            }
+            flushExercise()
+
+            guard !exercises.isEmpty else { continue }
+
+            let isoFormatter = ISO8601DateFormatter()
+            isoFormatter.formatOptions = [.withInternetDateTime]
+            let isoStart = isoFormatter.string(from: workoutDate)
+            let externalID = "hevy-txt:\(isoStart)|\(workoutTitle)|\(exercises.count)|\(exercises.reduce(0) { $0 + $1.sets.count })"
+
+            if seenExternalIDs.contains(externalID) {
+                skippedCount += 1
+                continue
+            }
+            seenExternalIDs.insert(externalID)
+
+            workouts.append(
+                HevyParsedWorkout(
+                    externalID: externalID,
+                    date: workoutDate,
+                    name: workoutTitle,
+                    minutes: 0,
+                    distanceKm: 0,
+                    notes: workoutNotes.joined(separator: "\n"),
+                    exercises: exercises
+                )
+            )
+        }
+
+        guard !workouts.isEmpty || skippedCount > 0 else {
+            warnings.append("Could not detect exercises and sets in the text. Make sure sets look like 'Set 1: 80 kg × 8'.")
+            throw HevyImportError.noValidRows
+        }
+
+        return HevyImportPreview(workouts: workouts, skippedCount: skippedCount, warnings: warnings)
+    }
+
+    private static func parseTextSet(_ line: String) -> SetLog? {
+        let lower = line.lowercased()
+        let isSetPrefix = lower.hasPrefix("set ") || lower.range(of: #"^\d+[\.\):]"#, options: .regularExpression) != nil
+        let hasWeightAndReps = lower.range(of: #"(\d+(?:\.\d+)?)\s*(kg|kgs|lb|lbs)?\s*[x×]\s*(\d+)"#, options: .regularExpression) != nil
+        guard isSetPrefix || hasWeightAndReps else { return nil }
+
+        // Strip leading "Set 1:" or "1."
+        var body = line
+        if let prefixRange = body.range(of: #"^(?:set\s+\d+|\d+)\s*[:\.\)]\s*"#, options: [.regularExpression, .caseInsensitive]) {
+            body = String(body[prefixRange.upperBound...])
+        }
+
+        let setType: SetType
+        if body.localizedCaseInsensitiveContains("warm") || body.localizedCaseInsensitiveContains("[w]") {
+            setType = .warmup
+        } else if body.localizedCaseInsensitiveContains("drop") || body.localizedCaseInsensitiveContains("[d]") {
+            setType = .drop
+        } else if body.localizedCaseInsensitiveContains("fail") || body.localizedCaseInsensitiveContains("[f]") {
+            setType = .failure
+        } else {
+            setType = .working
+        }
+
+        // Match "80 kg × 8" or "175 lbs x 6" or "20x12"
+        let pattern = #"(\d+(?:\.\d+)?)\s*(kg|kgs|lb|lbs)?\s*[x×]\s*(\d+)"#
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]),
+              let match = regex.firstMatch(in: body, range: NSRange(body.startIndex..., in: body)),
+              let wRange = Range(match.range(at: 1), in: body),
+              let rRange = Range(match.range(at: 3), in: body),
+              let rawWeight = Double(body[wRange]),
+              let reps = Int(body[rRange]) else {
+            return nil
+        }
+
+        var unit = "kg"
+        if let uRange = Range(match.range(at: 2), in: body) {
+            unit = body[uRange].lowercased()
+        }
+        let kg = unit.hasPrefix("lb") ? lbsToKg(rawWeight) : rawWeight
+
+        var rpe: Double?
+        if let rpeRegex = try? NSRegularExpression(pattern: #"rpe\s*[:=]?\s*(\d+(?:\.\d+)?)"#, options: [.caseInsensitive]),
+           let rpeMatch = rpeRegex.firstMatch(in: body, range: NSRange(body.startIndex..., in: body)),
+           let rpeRange = Range(rpeMatch.range(at: 1), in: body) {
+            rpe = Double(body[rpeRange])
+        }
+
+        return SetLog(reps: reps, kg: kg, done: true, rpe: rpe, type: setType)
+    }
+
+    private static func parseFlexibleDate(_ raw: String) -> Date? {
+        if let direct = parseDate(raw) { return direct }
+        let cleaned = raw
+            .replacingOccurrences(of: " at ", with: ", ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let extraFormats = [
+            "EEEE, MMM d, yyyy, h:mma",
+            "EEEE, MMM d, yyyy, h:mm a",
+            "EEEE, d MMM yyyy, HH:mm",
+            "EEEE, d MMM yyyy",
+            "MMM d, yyyy, h:mma",
+            "d MMM yyyy"
+        ]
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        for format in extraFormats {
+            formatter.dateFormat = format
+            if let date = formatter.date(from: cleaned) {
+                return date
+            }
+        }
+        return nil
+    }
+
     /// Parses a Hevy CSV export and compares deterministic `externalID`s against `existingIDs`.
     static func preview(csv: String, existingIDs: Set<String>) throws -> HevyImportPreview {
         let rows = parseCSV(csv)

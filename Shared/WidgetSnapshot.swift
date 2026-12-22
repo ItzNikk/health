@@ -20,19 +20,44 @@ struct WidgetSnapshot: Codable, Sendable {
     var sleepHours: Double = 0
     var restingHR: Double = 0
 
+    private static var sharedFileURL: URL? {
+        FileManager.default
+            .containerURL(forSecurityApplicationGroupIdentifier: appGroupID)?
+            .appendingPathComponent("widget-snapshot.json")
+    }
+
     static func load() -> WidgetSnapshot {
-        let store = UserDefaults(suiteName: appGroupID) ?? .standard
-        guard let data = store.data(forKey: storageKey),
-              let decoded = try? JSONDecoder().decode(WidgetSnapshot.self, from: data) else {
-            return WidgetSnapshot()
+        var candidates: [WidgetSnapshot] = []
+        let decoder = JSONDecoder()
+
+        if let url = sharedFileURL,
+           let data = try? Data(contentsOf: url),
+           let decoded = try? decoder.decode(WidgetSnapshot.self, from: data) {
+            candidates.append(decoded)
         }
-        return decoded
+
+        if let shared = UserDefaults(suiteName: appGroupID),
+           let data = shared.data(forKey: storageKey),
+           let decoded = try? decoder.decode(WidgetSnapshot.self, from: data) {
+            candidates.append(decoded)
+        }
+
+        if let data = UserDefaults.standard.data(forKey: storageKey),
+           let decoded = try? decoder.decode(WidgetSnapshot.self, from: data) {
+            candidates.append(decoded)
+        }
+
+        return candidates.max { $0.updatedAt < $1.updatedAt } ?? WidgetSnapshot()
     }
 
     func save() {
         guard let data = try? JSONEncoder().encode(self) else { return }
+        if let url = Self.sharedFileURL {
+            try? data.write(to: url, options: .atomic)
+        }
         if let shared = UserDefaults(suiteName: Self.appGroupID) {
             shared.set(data, forKey: Self.storageKey)
+            shared.synchronize()
         }
         UserDefaults.standard.set(data, forKey: Self.storageKey)
     }

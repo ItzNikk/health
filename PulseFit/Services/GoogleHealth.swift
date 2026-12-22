@@ -27,6 +27,18 @@ enum GoogleHealth {
 
     static var connected: Bool { token != nil }
 
+    static var lastSyncDate: Date? {
+        get { UserDefaults.standard.object(forKey: "googleHealthLastSync") as? Date }
+        set { UserDefaults.standard.set(newValue, forKey: "googleHealthLastSync") }
+    }
+
+    /// Automatically syncs if connected and enough time has passed since the last sync.
+    static func autoSyncIfNeeded(context: ModelContext, minInterval: TimeInterval = 300) async {
+        guard connected, !clientID.isEmpty else { return }
+        if let last = lastSyncDate, Date.now.timeIntervalSince(last) < minInterval { return }
+        try? await sync(context: context)
+    }
+
     static func connect(_ web: WebAuthenticationSession) async throws {
         let id = clientID
         guard id.hasSuffix(".apps.googleusercontent.com") else {
@@ -107,6 +119,8 @@ enum GoogleHealth {
             context.insert(WeightEntry(date: when, kg: number(w["weightGrams"]) / 1000, note: "Google Health", externalID: "google:" + raw))
         }
         try context.save()
+        lastSyncDate = .now
+        WidgetSnapshotWriter.write(context: context)
     }
 
     private static func number(_ value: Any?) -> Double {
@@ -244,9 +258,15 @@ struct GoogleHealthSettings: View {
                     Text(connected ? "Google Health Connected" : "Sign in with Google")
                         .font(.detailTitle)
                         .foregroundStyle(.white)
-                    Text("Syncs steps, sleep, and weight directly—no Apple Health entitlement needed.")
-                        .font(.cardDetail)
-                        .foregroundStyle(Color.white.opacity(0.92))
+                    if connected, let last = GoogleHealth.lastSyncDate {
+                        Text("Auto-syncs on open · Last synced \(last.formatted(.relative(presentation: .named)))")
+                            .font(.cardDetail)
+                            .foregroundStyle(Color.white.opacity(0.92))
+                    } else {
+                        Text("Auto-syncs steps, sleep, and weight directly—no Apple Health entitlement needed.")
+                            .font(.cardDetail)
+                            .foregroundStyle(Color.white.opacity(0.92))
+                    }
                 }
             }
 

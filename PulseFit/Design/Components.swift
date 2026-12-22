@@ -429,48 +429,25 @@ struct CelebrationBurst: View {
     }
 }
 
-// MARK: - Dynamic Cultural & Colorful Greeting Engine
+// MARK: - Minimal Aesthetic Greeting Engine
 
 struct GreetingLine: Equatable, Sendable {
     let tag: String
     let headline: String
     let subtitle: String
     let symbol: String
+    let quote: DailyQuote
 }
 
 enum GreetingEngine {
-    static func culturalTags(for mood: TimeMood) -> [String] {
+    static func label(for mood: TimeMood) -> String {
         switch mood {
-        case .dawn:
-            ["Early spark", "Namaste · Fresh start", "Bonjour · New dawn", "Ohayō · Rise gently"]
-        case .morning:
-            ["Good morning", "Hola · Bright day", "Namaste · Let's move", "Bonjour · Strong start"]
-        case .midday:
-            ["Good afternoon", "Konnichiwa · Keep flowing", "Ciao · Midday boost", "Salaam · Stay steady"]
-        case .golden:
-            ["Golden hour", "Hola · Strong finish", "Namaste · Evening energy", "Boa tarde · You got this"]
-        case .evening:
-            ["Good evening", "Bonsoir · Wind down", "Shubh sandhya · Unwind", "Buonasera · Reflect"]
-        case .night:
-            ["Rest mode", "Oyasumi · Recover well", "Buenas noches · Recharge", "Quiet hours"]
-        }
-    }
-
-    static func headlines(for mood: TimeMood, name: String) -> [String] {
-        let who = name.trimmingCharacters(in: .whitespaces).isEmpty ? "Friend" : name.trimmingCharacters(in: .whitespaces)
-        switch mood {
-        case .dawn:
-            return ["Rise & shine, \(who)", "Fresh day, \(who)", "Soft start, \(who)"]
-        case .morning:
-            return ["Hello, \(who)", "Make it bright, \(who)", "Ready to move, \(who)?"]
-        case .midday:
-            return ["Keep glowing, \(who)", "Afternoon check, \(who)", "Strong momentum, \(who)"]
-        case .golden:
-            return ["Golden vibes, \(who)", "Almost there, \(who)", "Finish bright, \(who)"]
-        case .evening:
-            return ["Warm evening, \(who)", "You showed up, \(who)", "Ease into rest, \(who)"]
-        case .night:
-            return ["Sleep tight, \(who)", "Rest & rebuild, \(who)", "Good night, \(who)"]
+        case .dawn: "Early Morning"
+        case .morning: "Good Morning"
+        case .midday: "Good Afternoon"
+        case .golden: "Evening"
+        case .evening: "Good Evening"
+        case .night: "Good Night"
         }
     }
 
@@ -485,36 +462,27 @@ enum GreetingEngine {
         calendar: Calendar = .current
     ) -> GreetingLine {
         let mood = TimeMood.current(for: date, calendar: calendar)
-        let dayIndex = calendar.ordinality(of: .day, in: .year, for: date) ?? 0
-        let tags = culturalTags(for: mood)
-        let heads = headlines(for: mood, name: name)
-        let tag = tags[abs(dayIndex + cycleOffset) % tags.count]
-        let headline = heads[abs(dayIndex + cycleOffset) % heads.count]
+        let who = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let headline = who.isEmpty ? label(for: mood) : "\(label(for: mood)), \(who)"
+        let quote = DailyQuotes.today(for: date, offset: cycleOffset, calendar: calendar)
+        let tag = date.formatted(.dateTime.weekday(.wide).month(.abbreviated).day())
 
         let subtitle: String
         if stepGoal > 0 && steps >= stepGoal {
-            subtitle = "You crushed your step goal today. Celebrate the momentum."
-        } else if streak >= 7 {
-            subtitle = "\(streak)-day workout streak going strong. Unstoppable rhythm."
-        } else if streak >= 3 {
-            subtitle = "\(streak)-day streak alive. Small steps compound fast."
-        } else if sleepHours > 0 && sleepHours < 6 {
-            subtitle = "Short night (\(sleepHours.clean) h). Be kind and go lighter today."
-        } else if sleepHours >= 7.5 {
-            subtitle = "Well rested (\(sleepHours.clean) h). Great energy for your goals."
-        } else if mood == .night {
-            subtitle = "Recovery builds strength. Wind down and recharge tonight."
-        } else if mood == .dawn || mood == .morning {
-            subtitle = "A quick stretch and a few steps set a great tone."
+            subtitle = "Daily step goal reached."
+        } else if streak >= 2 {
+            subtitle = "\(streak)-day streak · Stay steady."
+        } else if sleepHours > 0 {
+            subtitle = "\(sleepHours.clean) h sleep logged today."
         } else {
-            subtitle = "Every rep and walk counts. Tap to shuffle greetings."
+            subtitle = "Show up with quiet consistency."
         }
 
-        return GreetingLine(tag: tag, headline: headline, subtitle: subtitle, symbol: mood.symbol)
+        return GreetingLine(tag: tag, headline: headline, subtitle: subtitle, symbol: mood.symbol, quote: quote)
     }
 }
 
-/// Animated, vibrant time-of-day greeting hero card with rotating cheerful & cultural greetings.
+/// Calm, minimal, aesthetic greeting card with a daily serious life quote (including Bhagavad Gita).
 struct GreetingHeroCard: View {
     let name: String
     var streak: Int = 0
@@ -523,13 +491,8 @@ struct GreetingHeroCard: View {
     var sleepHours: Double = 0
     var healthSynced: Bool = false
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var cycle = 0
-    @State private var pulse = false
-    @State private var glowShift = false
 
-    private var mood: TimeMood { TimeMood.current() }
     private var greeting: GreetingLine {
         GreetingEngine.build(
             name: name,
@@ -542,137 +505,99 @@ struct GreetingHeroCard: View {
     }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
         Button {
-            withAnimation(.spring(duration: 0.45, bounce: 0.35)) {
+            withAnimation(.easeInOut(duration: 0.35)) {
                 cycle += 1
             }
         } label: {
-            ZStack(alignment: .topTrailing) {
-                LinearGradient(
-                    colors: mood.heroColors,
-                    startPoint: glowShift ? .topLeading : .bottomLeading,
-                    endPoint: glowShift ? .bottomTrailing : .topTrailing
-                )
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(alignment: .center, spacing: 8) {
+                    Text(greeting.tag.uppercased())
+                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .tracking(1.1)
+                        .foregroundStyle(Color.inkSecondary)
 
-                if !reduceMotion {
-                    Circle()
-                        .fill(Color.white.opacity(0.18))
-                        .frame(width: 190, height: 190)
-                        .offset(x: glowShift ? 55 : 25, y: glowShift ? -65 : -45)
-                    Circle()
-                        .fill(Color.white.opacity(0.10))
-                        .frame(width: 140, height: 140)
-                        .offset(x: glowShift ? -210 : -180, y: glowShift ? 110 : 85)
+                    Spacer(minLength: 4)
+
+                    if healthSynced {
+                        Circle()
+                            .fill(Color.success)
+                            .frame(width: 7, height: 7)
+                            .accessibilityLabel("Health synced")
+                    }
+
+                    if streak > 0 {
+                        Label("\(streak)d", systemImage: "flame.fill")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(Color.warning)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(Color.warning.opacity(0.14), in: .capsule)
+                    }
                 }
 
-                VStack(alignment: .leading, spacing: 12) {
-                    AdaptiveStack(alignment: .leading, spacing: 10) {
-                        HStack(spacing: 6) {
-                            Image(systemName: greeting.symbol)
-                                .font(.metricCaption)
-                                .symbolEffect(.pulse, isActive: pulse && !reduceMotion)
-                                .accessibilityHidden(true)
-                            Text(greeting.tag)
-                                .font(.greetingTag)
-                                .contentTransition(.interpolate)
-                        }
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(Color.white.opacity(0.22), in: .capsule)
-                        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(greeting.headline)
+                        .font(.system(size: 26, weight: .semibold, design: .serif))
+                        .foregroundStyle(Color.ink)
+                        .multilineTextAlignment(.leading)
 
-                        Spacer(minLength: 4)
-
-                        if healthSynced {
-                            HStack(spacing: 4) {
-                                Image(systemName: "heart.fill")
-                                    .font(.caption2)
-                                    .accessibilityHidden(true)
-                                Text("Health Live")
-                                    .font(.greetingTag)
-                            }
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .background(Color.white.opacity(0.2), in: .capsule)
-                            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-                        }
-                    }
-
-                    AdaptiveStack(alignment: .leading, spacing: 12) {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(greeting.headline)
-                                .font(.greetingTitle)
-                                .foregroundStyle(.white)
-                                .multilineTextAlignment(.leading)
-                                .contentTransition(.interpolate)
-                            BalancedText {
-                                Text(greeting.subtitle)
-                                    .font(.cardDetail)
-                                    .foregroundStyle(Color.white.opacity(0.92))
-                                    .multilineTextAlignment(.leading)
-                            }
-                        }
-
-                        if !dynamicTypeSize.isAccessibilitySize {
-                            Spacer(minLength: 0)
-                            Image(systemName: greeting.symbol)
-                                .font(.symbolHero)
-                                .foregroundStyle(.white.opacity(0.95))
-                                .symbolRenderingMode(.hierarchical)
-                                .symbolEffect(.bounce, value: cycle)
-                                .offset(y: pulse && !reduceMotion ? -4 : 4)
-                                .accessibilityHidden(true)
-                        }
-                    }
-
-                    HStack(spacing: 10) {
-                        if streak > 0 {
-                            heroPill(symbol: "flame.fill", text: "\(streak)d streak")
-                        }
-                        if sleepHours > 0 {
-                            heroPill(symbol: "bed.double.fill", text: "\(sleepHours.clean) h sleep")
-                        }
-                        heroPill(symbol: "sparkles", text: Date.now.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))
-                    }
-                    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                    Text(greeting.subtitle)
+                        .font(.footnote)
+                        .foregroundStyle(Color.inkSecondary)
                 }
-                .padding(20)
-                .frame(maxWidth: .infinity, alignment: .leading)
+
+                Rectangle()
+                    .fill(Color.cardBorder.opacity(0.85))
+                    .frame(height: 0.75)
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("“\(greeting.quote.text)”")
+                        .font(.system(size: 15, weight: .regular, design: .serif))
+                        .italic()
+                        .foregroundStyle(Color.ink.opacity(0.92))
+                        .lineSpacing(3)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .contentTransition(.opacity)
+
+                    HStack(spacing: 6) {
+                        Text("— \(greeting.quote.author)")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(Color.inkSecondary)
+                        if greeting.quote.isGita {
+                            Text("Gita")
+                                .font(.system(size: 9, weight: .bold))
+                                .tracking(0.6)
+                                .foregroundStyle(Color.warning)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Color.warning.opacity(0.14), in: .capsule)
+                        }
+                        Spacer()
+                        Image(systemName: "arrow.trianglehead.2.clockwise")
+                            .font(.caption2)
+                            .foregroundStyle(Color.inkSecondary.opacity(0.65))
+                            .accessibilityHidden(true)
+                    }
+                }
             }
-            .clipShape(shape)
-            .overlay(shape.strokeBorder(Color.white.opacity(0.24), lineWidth: 1))
-            .shadow(color: mood.heroColors.first?.opacity(0.32) ?? Color.black.opacity(0.18), radius: 16, x: 0, y: 8)
+            .padding(20)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                LinearGradient(
+                    colors: [Color.surface, Color.elevatedSurface.opacity(0.92)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ),
+                in: shape
+            )
+            .overlay(shape.strokeBorder(Color.cardBorder, lineWidth: 1))
         }
         .buttonStyle(.plain)
         .sensoryFeedback(.selection, trigger: cycle)
-        .accessibilityLabel("\(greeting.tag). \(greeting.headline). \(greeting.subtitle)")
-        .accessibilityHint("Double tap to switch greeting style.")
-        .onAppear {
-            guard !reduceMotion else { return }
-            withAnimation(.easeInOut(duration: 3.4).repeatForever(autoreverses: true)) {
-                pulse = true
-            }
-            withAnimation(.easeInOut(duration: 7.5).repeatForever(autoreverses: true)) {
-                glowShift = true
-            }
-        }
-    }
-
-    private func heroPill(symbol: String, text: String) -> some View {
-        HStack(spacing: 4) {
-            Image(systemName: symbol)
-                .font(.caption2)
-                .accessibilityHidden(true)
-            Text(text)
-                .font(.badge)
-        }
-        .foregroundStyle(.white)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
-        .background(Color.black.opacity(0.18), in: .capsule)
+        .accessibilityLabel("\(greeting.headline). \(greeting.quote.text), \(greeting.quote.author)")
+        .accessibilityHint("Double tap for another quote.")
     }
 }
 
