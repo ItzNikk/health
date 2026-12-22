@@ -8,50 +8,102 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: build-ipa-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-test-release:
     runs-on: xcode-27
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v7
+
       - name: Generate project
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
         run: |
+          set -eo pipefail
           xcodebuild -version
-          brew install xcodegen
+          command -v xcodegen >/dev/null || brew install xcodegen
           xcodegen generate
+
       - name: Run tests
         run: |
-          set -o pipefail
-          ID=$(xcrun simctl list devices available | grep -m1 'iPhone' | grep -oE '[0-9A-F-]{36}')
-          xcodebuild test -project PulseFit.xcodeproj -scheme PulseFit -destination "id=$ID" CODE_SIGNING_ALLOWED=NO 2>&1 | tee test.log
+          set -eo pipefail
+          ID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          data = json.load(sys.stdin)
+          candidates = []
+          for runtime, devices in data.get("devices", {}).items():
+              if "iOS" not in runtime:
+                  continue
+              for d in devices:
+                  if d.get("isAvailable") and "iPhone" in d.get("name", ""):
+                      candidates.append((runtime, d["name"], d["udid"]))
+          candidates.sort(reverse=True)
+          if candidates:
+              print(candidates[0][2])
+          ')
+          if [ -z "$ID" ]; then
+            echo "::error::No available iPhone simulator found."
+            xcrun simctl list devices available
+            exit 1
+          fi
+          echo "Using simulator: $ID"
+          xcodebuild test \
+            -project PulseFit.xcodeproj \
+            -scheme PulseFit \
+            -destination "id=$ID" \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee test.log
+
       - name: Archive (unsigned)
         run: |
-          set -o pipefail
-          xcodebuild archive -project PulseFit.xcodeproj -scheme PulseFit -configuration Release \
-            -destination 'generic/platform=iOS' -archivePath build/PulseFit.xcarchive \
-            MARKETING_VERSION="1.0.$GITHUB_RUN_NUMBER" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO 2>&1 | tee build.log
+          set -eo pipefail
+          xcodebuild archive \
+            -project PulseFit.xcodeproj \
+            -scheme PulseFit \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/PulseFit.xcarchive \
+            MARKETING_VERSION="1.0.$GITHUB_RUN_NUMBER" \
+            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO 2>&1 | tee build.log
+
       - name: Package IPA
         run: |
+          set -eo pipefail
           mkdir -p out/Payload
           cp -R build/PulseFit.xcarchive/Products/Applications/PulseFit.app out/Payload/
           codesign --force --sign - --entitlements Generated/PulseFit.entitlements out/Payload/PulseFit.app
           (cd out && zip -qry PulseFit.ipa Payload)
-      - uses: actions/upload-artifact@v4
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v7
         with:
           name: PulseFit-ipa
           path: out/PulseFit.ipa
           if-no-files-found: error
+
       - name: Publish release
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -eo pipefail
           V="1.0.$GITHUB_RUN_NUMBER"
           gh release upload "v$V" out/PulseFit.ipa --clobber || \
-            gh release create "v$V" out/PulseFit.ipa --target "$GITHUB_SHA" --title "PulseFit $V" --generate-notes
-      - uses: actions/upload-artifact@v4
+            gh release create "v$V" out/PulseFit.ipa \
+              --target "$GITHUB_SHA" \
+              --title "PulseFit $V" \
+              --generate-notes
+
+      - name: Upload logs on failure
         if: failure()
+        uses: actions/upload-artifact@v7
         with:
           name: logs
           path: "*.log"
+          if-no-files-found: ignore
